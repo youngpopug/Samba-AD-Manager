@@ -1,0 +1,43 @@
+# Local environments and caches
+.venv/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
+
+# Local data and credentials. packaging/server.env is the public service template.
+.env
+.env.*
+!.env.example
+*.sqlite*
+*.key
+*.crt
+*.pem
+*.p12
+*.pfx
+*.keytab
+
+# Local design and test materials
+/Concepts/
+/tests/
+TESTING.md
+
+# Build output and installers are distributed through GitHub Releases.
+.build/
+/build/
+/dist/
+*.deb
+*.rpm
+*.exe
+*.msi
+*.pkg
+*.dmg
+*.app/
+*.zip
+
+# Only current documentation screenshots belong in Git under SADM.
+/SADM/*
+!/SADM/screenshots/
+/SADM/screenshots/*
+!/SADM/screenshots/*.png

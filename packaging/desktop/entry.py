@@ -1,0 +1,34 @@
+"""Entry point for the standalone SADM clients."""
+import os
+from pathlib import Path
+import ssl
+import sys
+
+if sys.platform == "darwin":
+    # The python.org build normally looks for a certificate bundle outside the app.
+    os.environ.setdefault("SSL_CERT_FILE", "/etc/ssl/cert.pem")
+
+from sadm_client.app import ASSETS, QApplication, QIcon, Store, Window, main
+
+
+def self_test():
+    """Exercise the packaged client without touching the user's preferences or AD."""
+    app = QApplication([sys.argv[0]])
+    window = Window(Store(Path(":memory:")))
+    window.show()
+    app.processEvents()
+    if not window.login.isVisible():
+        raise RuntimeError("Login screen unavailable")
+    for filename in ("logo.svg", "badge.svg", "rack.svg"):
+        if QIcon(str(ASSETS / filename)).pixmap(64, 64).isNull():
+            raise RuntimeError(filename)
+    if not ssl.create_default_context().check_hostname:
+        raise RuntimeError("TLS verification is disabled")
+    window.close()
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--self-test"]:
+        self_test()
+    else:
+        main()

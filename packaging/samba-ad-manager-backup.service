@@ -1,0 +1,29 @@
+[Unit]
+Description=Samba AD Manager local backup worker
+After=samba.service
+PartOf=samba-ad-manager.service
+
+[Service]
+Type=simple
+User=root
+Group=sadm-ops
+WorkingDirectory=/usr/lib/samba-ad-manager
+ExecStart=/usr/bin/python3 -EsB -m sadm_server.backup_service
+RuntimeDirectory=sadm-backup
+RuntimeDirectoryMode=0750
+StateDirectory=sadm-backup
+StateDirectoryMode=0700
+UMask=0077
+LimitCORE=0
+Restart=on-failure
+RestartSec=10s
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK

@@ -1,0 +1,3 @@
+#!/bin/sh
+cd /usr/lib/samba-ad-manager || exit 1
+exec /usr/bin/python3 -EsB -m sadm_client

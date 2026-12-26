@@ -1,0 +1,33 @@
+[Unit]
+Description=Samba AD Manager HTTPS API
+After=network-online.target samba.service
+Wants=network-online.target samba-ad-manager-backup.service
+After=samba-ad-manager-backup.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+SupplementaryGroups=sadm-ops
+LoadCredential=smb.conf:/etc/samba/smb.conf
+StateDirectory=samba-ad-manager
+StateDirectoryMode=0700
+WorkingDirectory=/usr/lib/samba-ad-manager
+EnvironmentFile=-/etc/samba-ad-manager/server.env
+ExecStart=/usr/bin/python3 -EsB -m sadm_server
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

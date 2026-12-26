@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Samba AD Manager
+Comment=Connect to a Samba Active Directory controller
+Comment[ru]=Подключение к контроллеру Samba Active Directory
+Exec=samba-ad-manager
+Icon=samba-ad-manager
+Terminal=false
+Categories=System;Network;
+StartupWMClass=samba-ad-manager

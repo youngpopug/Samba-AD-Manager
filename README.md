@@ -31,13 +31,13 @@
 
 **На контроллер** установите серверный пакет для Linux. **На компьютер администратора** установите клиент для его операционной системы. Если служба SADM уже работает, достаточно клиентского установщика.
 
-| Система | В архиве | Файл в Releases | Установка |
+| Система | В архиве | Скачать | Установка |
 |---|---|---|---|
-| Windows 10 (1809+) и 11 · x64 | Клиент · EXE | `SADM-0.4.0-windows-x64.zip` | [Windows](#клиент-для-windows) |
-| macOS 15+ · Apple Silicon и Intel | Клиент · PKG | `SADM-0.4.0-macos-universal.zip` | [macOS](#клиент-для-macos) |
-| Debian 13 / Ubuntu 26.04 LTS | Сервер и клиент · DEB | `SADM-0.4.0-debian-ubuntu.zip` | [Linux](#подготовка-пакетов-linux) |
-| Fedora 44 | Сервер и клиент · RPM | `SADM-0.4.0-fedora44.zip` | [Linux](#подготовка-пакетов-linux) |
-| РЕД ОС 8 | Сервер и клиент · RPM | `SADM-0.4.0-redos8.zip` | [Linux](#подготовка-пакетов-linux) |
+| Windows 10 (1809+) и 11 · x64 | Клиент · EXE | [Скачать ZIP](https://github.com/youngpopug/Samba-AD-Manager/releases/download/v0.4.0/SADM-0.4.0-windows-x64.zip) | [Windows](#клиент-для-windows) |
+| macOS 15+ · Apple Silicon и Intel | Клиент · PKG | [Скачать ZIP](https://github.com/youngpopug/Samba-AD-Manager/releases/download/v0.4.0/SADM-0.4.0-macos-universal.zip) | [macOS](#клиент-для-macos) |
+| Debian 13 / Ubuntu 26.04 LTS | Сервер и клиент · DEB | [Скачать ZIP](https://github.com/youngpopug/Samba-AD-Manager/releases/download/v0.4.0/SADM-0.4.0-debian-ubuntu.zip) | [Linux](#подготовка-пакетов-linux) |
+| Fedora 44 | Сервер и клиент · RPM | [Скачать ZIP](https://github.com/youngpopug/Samba-AD-Manager/releases/download/v0.4.0/SADM-0.4.0-fedora44.zip) | [Linux](#подготовка-пакетов-linux) |
+| РЕД ОС 8 | Сервер и клиент · RPM | [Скачать ZIP](https://github.com/youngpopug/Samba-AD-Manager/releases/download/v0.4.0/SADM-0.4.0-redos8.zip) | [Linux](#подготовка-пакетов-linux) |
 
 <details>
 <summary><strong>Как проверить архив и установщик</strong></summary>

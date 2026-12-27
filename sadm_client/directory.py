@@ -1,6 +1,11 @@
 """One shared, memory-only view of the four directory sections."""
 from datetime import datetime
 from math import ceil
+from collections import Counter
+import time
+import json
+from .preferences import formatted, current
+from .theme import styled,ink
 
 from PySide6.QtCore import Qt, Signal, QSize, QTimer
 from PySide6.QtGui import QIcon, QColor
@@ -53,7 +58,7 @@ def pretty(obj, key):
             try:
                 dt = (datetime.fromisoformat(stamp) if key == "login" else
                       datetime.strptime(stamp[:14] + "+0000", "%Y%m%d%H%M%S%z"))
-                return dt.astimezone().strftime("%d.%m.%Y %H:%M")
+                return formatted(dt)
             except ValueError:
                 pass
     return str(obj.get(key) or "—")
@@ -84,6 +89,9 @@ class DirectoryPage(QWidget):
     def __init__(self, identity):
         super().__init__()
         self.realm = identity["realm"]
+        self.cached_at = 0
+        self.store = None
+        self.restoring = False
         self.items, self.by_dn, self.defaults = {}, {}, {}
         self.kind = None
         self.selection = None
@@ -161,6 +169,8 @@ class DirectoryPage(QWidget):
         self.table.verticalHeader().setDefaultSectionSize(42)
         self.table.horizontalHeader().setMinimumSectionSize(80)
         self.table.horizontalHeader().sectionClicked.connect(self.sorting)
+        self.table.horizontalHeader().setSectionsMovable(True)
+        self.table.horizontalHeader().sectionMoved.connect(self.save_view)
         self.table.horizontalHeader().setSortIndicatorShown(True)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setIconSize(QSize(18,18))
@@ -205,8 +215,42 @@ class DirectoryPage(QWidget):
         self.table.hide()
         self.empty.hide()
 
+    def apply_options(self):
+        self.right.setVisible(current["panels"])
+        self.limit.blockSignals(True)
+        self.limit.setCurrentText(str(current["page_size"]))
+        self.limit.blockSignals(False)
+        self.table.verticalHeader().setDefaultSectionSize(32 if current["density"]=="compact" else 42)
+
+    def save_view(self, *args):
+        if not self.kind or self.restoring or not self.store:
+            return
+        header = self.table.horizontalHeader()
+        if current["filters"]:
+            self.store.write("filter."+self.kind,json.dumps([self.sort,self.desc,self.filters.currentIndex()]))
+        if current["columns"]:
+            self.store.write("order."+self.kind,json.dumps([header.logicalIndex(i) for i in range(header.count())]))
+
+    def restore_view(self,focus):
+        header = self.table.horizontalHeader()
+        default = list(range(header.count()))
+        order = default
+        if current["columns"] and self.store:
+            order = json.loads(self.store.read("order."+self.kind,"[]"))
+        for pos, index in enumerate(order if sorted(order)==default else default):
+            header.moveSection(header.visualIndex(index),pos)
+        for i in default:
+            optional = HEADERS[self.kind][i][0] in ("parent","description","login")
+            self.table.setColumnHidden(i,optional and not current["extended"])
+        if self.store and current["filters"] and not focus:
+            self.sort,self.desc,idx = json.loads(self.store.read("filter."+self.kind,"[0,false,0]"))
+            self.filters.blockSignals(True)
+            self.filters.setCurrentIndex(idx)
+            self.filters.blockSignals(False)
+        header.setSortIndicator(self.sort,Qt.DescendingOrder if self.desc else Qt.AscendingOrder)
+
     def info(self, text, color=MUTED):
-        self.notice.setStyleSheet(f"font-size:13px;color:{color}")
+        styled(self.notice,f"font-size:13px;color:{color}")
         self.notice.setText(text)
         self.notice.setVisible(bool(text))
 
@@ -226,6 +270,7 @@ class DirectoryPage(QWidget):
                 self.quick = False
                 self.info(str(reply) + "  ·  F5 — повторить.", RED)
                 return
+            self.cached_at = time.monotonic()
             self.items = {o["id"]: o for o in reply["items"]}
             self.by_dn = {o["dn"].casefold(): o for o in self.items.values()}
             self.defaults = reply["defaults"]
@@ -241,6 +286,7 @@ class DirectoryPage(QWidget):
         self.request.emit("GET", "directory", None, loaded)
 
     def activate(self, kind, quick=False, focus=None):
+        self.restoring = True
         self.kind, self.quick = kind, quick
         self.page, self.sort, self.desc, self.tab = 0, 0, False, 0
         self.selection = None
@@ -268,10 +314,14 @@ class DirectoryPage(QWidget):
         self.table.setColumnCount(len(HEADERS[kind]))
         self.table.blockSignals(False)
         self.table.setHorizontalHeaderLabels([caption for _, caption in HEADERS[kind]])
-        self.table.horizontalHeader().setSortIndicator(0, Qt.AscendingOrder)
+        self.restore_view(focus)
+        self.restoring = False
         self.build_tools()
         if not self.loading:
-            self.refresh(focus)
+            if current["cache"] and not quick and not focus and self.items and time.monotonic()-self.cached_at < 30:
+                self.render()
+            else:
+                self.refresh(focus)
 
     def render(self):
         self.build_tools()
@@ -279,6 +329,7 @@ class DirectoryPage(QWidget):
             self.tree.blockSignals(True)
             self.tree.clear()
             nodes = {}
+            counts = Counter(o["parent"].casefold() for o in self.items.values()) if current["counts"] else {}
             rows = sorted((o for o in self.items.values() if o["kind"] in ("root", "container", "ou")),
                           key=lambda o: (o["dn"].count(","), o["name"].casefold()))
             for o in rows:
@@ -288,7 +339,10 @@ class DirectoryPage(QWidget):
                 node.setToolTip(0, o["dn"])
                 node.setData(0, Qt.UserRole, o["id"])
                 nodes[o["dn"].casefold()] = node
-                node.setExpanded(True)
+                node.setExpanded(current["expand"] or o["kind"]=="root")
+                count = counts.get(o["dn"].casefold())
+                if count:
+                    node.setText(0,node.text(0)+"  ·  "+str(count))
             target = self.items.get(self.focus_id) or self.items.get(self.branch) or self.root
             if target["kind"] not in ("root", "container", "ou"):
                 target = self.by_dn.get(target["parent"].casefold(), self.root)
@@ -318,6 +372,7 @@ class DirectoryPage(QWidget):
         self.filter()
 
     def filter(self):
+        self.save_view()
         self.page = 0
         if self.kind and self.items and not self.loading:
             self.populate()
@@ -370,7 +425,7 @@ class DirectoryPage(QWidget):
                     cell.setIcon(QIcon(pix(ICONS[obj["kind"]], 17, RED if obj["kind"] in ("ou","group") else WHITE)))
                 if field == "status":
                     cell.setText("●  " + value)
-                    cell.setForeground(QColor(GREEN if value == "Активен" else RED))
+                    cell.setForeground(QColor(ink(GREEN if value == "Активен" else RED)))
                 cell.setToolTip(value)
                 self.table.setItem(i, j, cell)
         self.table.blockSignals(False)
@@ -821,6 +876,9 @@ class DirectoryPage(QWidget):
         form.deleteLater()
 
     def write(self, obj, op, values, focus=None):
+        if current["extra_confirm"] and not ask(self,"Подтверждение",
+                "Применить изменения в каталоге домена " + self.realm + "?", "Применить", True):
+            return
         path = "directory/" + (self.kind if op == "create" else obj["kind"])
         verb = "POST"
         if op != "create":

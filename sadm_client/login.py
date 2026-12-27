@@ -7,7 +7,8 @@ from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel,
                                QLineEdit, QSizePolicy, QStackedWidget,
                                QVBoxLayout, QWidget)
 
-from .theme import ASSETS, MUTED, RED, WHITE, box, button, icon, label, pix, rule
+from . import theme
+from .theme import styled, ASSETS, MUTED, RED, WHITE, box, button, icon, label, pix, rule
 
 
 class Rack(QWidget):
@@ -75,7 +76,8 @@ class Field(QFrame):
 
     def visibility(self, shown):
         self.edit.setEchoMode(QLineEdit.Normal if shown else QLineEdit.Password)
-        self.eye.setIcon(QIcon(pix("eye" if shown else "hidden", 22)))
+        self.eye.sadm_icon = ("eye" if shown else "hidden",22,WHITE)
+        self.eye.setIcon(QIcon(pix(*self.eye.sadm_icon)))
 
     def mousePressEvent(self, event):
         if not self.edit.isReadOnly():
@@ -199,6 +201,8 @@ class LoginView(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         for x, y, radius, color in [(0, 0, 500, "#211c24"), (self.width(), self.height(), 330, "#251117")]:
+            if theme.light:
+                color = "#fce9ee"
             gradient = QRadialGradient(x, y, radius)
             gradient.setColorAt(0, QColor(color))
             gradient.setColorAt(1, QColor(13, 14, 19, 0))
@@ -253,12 +257,12 @@ class LoginView(QWidget):
                           else "Адрес сервера с установленной службой Samba AD Manager")
         for i, (dot, title) in enumerate(self.steps):
             active = i <= index
-            dot.setStyleSheet("border-radius:19px; font-size:17px; font-weight:600;"
+            styled(dot,"border-radius:19px; font-size:17px; font-weight:600;"
                               + ("background:#481820; border:3px solid #ff3445;" if active else
                                  "background:#1b1c21; border:3px solid #505159; color:#afb0b8;"))
             if i < index:
                 dot.setPixmap(pix("check", 23, RED))
             else:
                 dot.setText(str(i + 1))
-            title.setStyleSheet("font-size:16px;" + ("font-weight:600;" if i == index else "color:#a7a7b0;"))
+            styled(title,"font-size:16px;" + ("font-weight:600;" if i == index else "color:#a7a7b0;"))
         (self.user if index else self.address).edit.setFocus()

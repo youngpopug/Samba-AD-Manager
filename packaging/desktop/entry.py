@@ -24,6 +24,19 @@ def self_test():
             raise RuntimeError(filename)
     if not ssl.create_default_context().check_hostname:
         raise RuntimeError("TLS verification is disabled")
+    from sadm_client.dashboard import Dashboard
+    dashboard = Dashboard(dict(realm="EXAMPLE.TEST", netbios="EXAMPLE", username="Demo",
+                               controller="dc.example.test", samba_version="—", expires_in=1800), window.store)
+    dashboard.select(14)
+    settings = dashboard.settings
+    for i in range(6):
+        settings.tabs.setCurrentIndex(i)
+        app.processEvents()
+    settings.previews["light"].click()
+    settings.commit()
+    if window.store.settings()["theme"] != "light" or settings.tabs.count() != 6:
+        raise RuntimeError("Settings unavailable")
+    dashboard.close()
     window.close()
 
 

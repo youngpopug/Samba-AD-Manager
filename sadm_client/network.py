@@ -6,6 +6,7 @@ import re
 import socket
 import ssl
 from urllib.parse import urlsplit
+from .preferences import current
 
 
 class ClientError(Exception):
@@ -102,8 +103,8 @@ class Connection:
         finally:
             conn.close()
 
-    def probe(self):
-        info = self.request("GET", "server", timeout=6)
+    def probe(self, timeout=None):
+        info = self.request("GET", "server", timeout=timeout or current["connect_timeout"])
         if (info.get("service") != "SADM" or info.get("api") != 1
                 or not isinstance(info.get("realm"), str) or not info["realm"]):
             raise ClientError("Сервер не поддерживает SADM API v1.")
@@ -111,7 +112,7 @@ class Connection:
 
     def login(self, realm, username, password):
         data = self.request("POST", "session",
-                            data=dict(domain=realm, username=username, password=password))
+                            data=dict(domain=realm, username=username, password=password), timeout=current["connect_timeout"])
         if (data.get("realm") != realm or not all(isinstance(data.get(k), str) and data[k]
                 for k in ("access_token", "username", "controller", "netbios", "samba_version"))
                 or not isinstance(data.get("expires_in"), int) or data["expires_in"] <= 0):
@@ -119,7 +120,14 @@ class Connection:
         return data
 
     def check(self, token):
-        return self.request("GET", "session", token=token, timeout=6)
+        try:
+            return self.request("GET", "session", token=token, timeout=current["connect_timeout"])
+        except SessionExpired:
+            raise
+        except ClientError as error:
+            if current["retry"] and str(error).startswith(("Нет подключения","Время ожидания ответа истекло")):
+                return self.request("GET", "session", token=token, timeout=current["connect_timeout"])
+            raise
 
     def logout(self, token):
         return self.request("DELETE", "session", token=token, timeout=3)

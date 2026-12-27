@@ -1,5 +1,5 @@
 Name: samba-ad-manager
-Version: 0.4.0
+Version: 0.5.0
 Release: 1%{?dist}
 Summary: Graphical management console for Samba Active Directory
 License: LicenseRef-Unspecified
@@ -52,6 +52,7 @@ install -d "$root/usr/lib/systemd/system" "$root/etc/samba-ad-manager" "$root/us
 install -d "$root/usr/share/applications" "$root/usr/share/icons/hicolor/scalable/apps"
 install -d "$lib/sadm_server" "$lib/sadm_client/assets"
 install -m 0644 sadm_server/*.py "$lib/sadm_server/"
+install -m 0644 sadm_client/schedule.py "$lib/sadm_server/schedule.py"
 install -m 0644 sadm_client/*.py "$lib/sadm_client/"
 install -m 0644 sadm_client/assets/*.svg "$lib/sadm_client/assets/"
 install -m 0644 packaging/samba-ad-manager.service "$root/usr/lib/systemd/system/samba-ad-manager.service"
@@ -97,5 +98,7 @@ fi
 /usr/share/icons/hicolor/scalable/apps/samba-ad-manager.svg
 
 %changelog
+* Sun Dec 27 2026 SADM <sadm@localhost> - 0.5.0-1
+- Add client settings, light theme and calendar schedules.
 * Fri Dec 25 2026 SADM <sadm@localhost> - 0.4.0-1
 - Add FSMO, security, local backups and the isolated backup service.

@@ -1,4 +1,7 @@
 from functools import lru_cache
+import re
+from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QColor, QPalette
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QRectF, QSize, Qt
@@ -49,6 +52,7 @@ PATHS = {
 
 @lru_cache(maxsize=256)
 def pix(name, size, color=WHITE):
+    color = ink(color)
     if name == "logo":
         renderer = QSvgRenderer(str(ASSETS / "logo.svg"))
     else:
@@ -67,6 +71,7 @@ def pix(name, size, color=WHITE):
 
 def icon(name, size=20, color=WHITE):
     widget = QLabel()
+    widget.sadm_icon = (name, size, color)
     widget.setPixmap(pix(name, size, color))
     widget.setFixedSize(size, size)
     return widget
@@ -75,7 +80,7 @@ def icon(name, size=20, color=WHITE):
 def label(text, size=14, color=WHITE, weight=400):
     w = QLabel(text)
     w.setTextFormat(Qt.PlainText)
-    w.setStyleSheet(f"font-size:{size}px; color:{color}; font-weight:{weight};")
+    styled(w, f"font-size:{size}px; color:{color}; font-weight:{weight};")
     return w
 
 
@@ -93,6 +98,9 @@ def button(text, name="flat", symbol=None, color=WHITE, size=18):
     w.setObjectName(name)
     w.setCursor(Qt.PointingHandCursor)
     if symbol:
+        if name in ("create", "danger", "primary") and color == WHITE:
+            color = "#ffffff"
+        w.sadm_icon = symbol, size, color
         w.setIcon(QIcon(pix(symbol, size, color)))
         w.setIconSize(QSize(size, size))
     return w
@@ -199,3 +207,113 @@ QCheckBox::indicator:disabled {border-color:#35363c;}
 QLabel:disabled, QCheckBox:disabled {color:#82848f;}
 QSplitter::handle {background:transparent;}
 """
+
+PATHS.update({
+    "bell":"M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20q2 3 4 0M12 3V1",
+    "save":"M3 3h14l4 4v14H3zM7 3v6h9V3M7 21v-8h10v8z",
+    "export":"M12 15V2m-5 5 5-5 5 5M3 13v8h18v-8",
+    "import":"M12 2v13m-5-5 5 5 5-5M3 13v8h18v-8",
+    "tune":"M2 5h4m4 0h12M2 12h12m4 0h4M2 19h6m4 0h10M6 3h4v4H6zm8 7h4v4h-4zm-6 7h4v4H8z",
+    "play":"M6 3v18l14-9z", "star":"M12 2l3 7 7 .5-5.5 5 2 7L12 18l-6.5 3.5 2-7-5.5-5L9 9z",
+})
+STYLE += """
+QLineEdit#option, QTimeEdit, QPlainTextEdit {border:1px solid #41424c; border-radius:6px; background:#14151b; padding:5px 8px; font-size:13px;}
+QFrame#setting {background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #19191f,stop:1 #111217); border:1px solid #34353e; border-radius:10px;}
+QComboBox::drop-down {width:20px; border:none;}
+QFrame#setting QComboBox {min-width:76px;}
+QFrame#setting QComboBox, QFrame#setting QSpinBox {font-size:13px; padding:3px 6px; min-height:20px; background:#14151b;}
+QFrame#setting QPushButton#tool, QFrame#setting QPushButton#create {padding:6px 9px;}
+QPushButton#preview {border:1px solid #41424c; border-radius:8px; padding:5px; font-size:12px;}
+QPushButton#preview:checked {border:2px solid #ff3445; background:#361820;}
+QTabBar#preferences::tab {border-radius:8px; margin-right:6px; padding:11px 15px; font-size:13px;}
+QTabBar#preferences::tab:selected {color:white; border:1px solid #fd3541; background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #f92839,stop:1 #bb0c1a);}
+QTabBar#preferences::tab:hover:!selected {background:#32323b;}
+QFrame#setting QHeaderView::section {padding:6px 4px; font-size:12px;}
+QTabBar::tab:selected, QMenu::item:selected, QMenuBar::item:selected {color:white;}
+QLineEdit, QPlainTextEdit {selection-color:white;}
+"""
+
+LIGHT = {
+    WHITE:"#17191f", MUTED:"#565e6d", GREEN:"#087b38", "#ffbf57":"#966000",
+    "#f0f0f3":"#1d2027", "#edecf1":"#18191f", "#0d0e13":"#f5f6fa",
+    "#17181e":"#ffffff", "#19191f":"#fbfbfd", "#1b1c21":"#ffffff", "#111217":"#ffffff",
+    "#24252b":"#ffffff", "#17181d":"#f7f8fb", "#16161b":"#ffffff", "#101116":"#f8f9fc",
+    "#14151b":"#ffffff", "#1b1c22":"#ffffff", "#121319":"#ffffff", "#1b1c23":"#ffffff",
+    "#1e1f26":"#edf0f5", "#202129":"#f0f1f5", "#14151a":"#f0f1f5", "#28292f":"#ffffff",
+    "#18191f":"#f7f8fb", "#222329":"#ffffff", "#19191d":"#edeff4", "#454650":"#b9bdc7",
+    "#32323b":"#e7ebf3", "#252630":"#eef1f7", "#34353d":"#d6dae2",
+    "#afb0b8":"#535767", "#a7a7b0":"#4a5260", "#505159":"#c3c6d0",
+    "#777983":"#6c7280", "#797b84":"#787d89", "#82848f":"#626775", "#666974":"#999dab",
+    **{c:"#ced2dc" for c in ("#41424a","#303139","#32323c","#31323a","#393a42","#34353e",
+                              "#32333c","#3c3e48","#41424c","#3f3f49","#303138","#35363c")},
+    **{c:"#e0e3eb" for c in ("#2b2c33","#302d34","#27272f")},
+}
+HUES = {"red":354, "blue":215, "violet":263, "green":160}
+light = False
+palette = {}
+scale = 1.0
+
+
+def ink(color):
+    return palette.get(color, color)
+
+
+def sheet(source):
+    text = re.sub(r"#[a-f0-9]{6}\b", lambda m: ink(m[0]), source)
+    return re.sub(r"font-size:(\d+)px", lambda m:f"font-size:{round(int(m[1])*scale)}px", text)
+
+
+def styled(widget, source):
+    widget.style_source = source
+    widget.setStyleSheet(sheet(source))
+
+
+def apply_theme(cfg):
+    """Refresh all open views, including cached icons and widgets in modal dialogs."""
+    global light, scale, palette
+    app = QApplication.instance()
+    light = cfg["theme"] == "light" or (cfg["theme"] == "system" and
+            app.styleHints().colorScheme() == Qt.ColorScheme.Light)
+    scale = cfg["scale"] / 100
+    palette = dict(LIGHT) if light else {}
+    hue = HUES[cfg["accent"]]
+    for code in set(re.findall(r"#[a-f0-9]{6}\b", STYLE)) | {RED, "#481820", "#ff5261"}:
+        c = QColor(code)
+        if c.saturation() < 65 or 30 < c.hue() < 320:
+            continue
+        if light and (c.value() < 100 or code in ("#bf1425","#b92936","#35161d")):
+            palette[code] = QColor.fromHsv(hue, 46 if code=="#bf1425" else 20, 255).name()
+        elif cfg["accent"] != "red" or (light and code in (RED,"#ff5261")):
+            value = min(c.value(), 200) if light or cfg["accent"] != "red" else c.value()
+            palette[code] = QColor.fromHsv(hue, c.saturation(), value).name()
+    pix.cache_clear()
+    style = STYLE + '\nQComboBox::down-arrow { width:14px; height:14px; image:url("' + (ASSETS/"chevron.svg").as_posix() + '"); }'
+    if light:
+        style += """
+QPushButton#back {color:#21232a;}
+QPushButton#nav:checked {color:#ff3445; font-weight:600;}
+QTableWidget::item:selected, QTreeWidget::item:selected, QListWidget::item:selected {
+    background:#361820; color:#17191f; border-color:#ff3445;}
+QMenuBar, QFrame#bottom {background:#fafbfc;}
+QPushButton#primary:disabled {color:#666974;}
+"""
+    if cfg["density"] == "compact":
+        style += "QHeaderView::section {padding:5px 4px;} QTreeWidget::item,QListWidget::item {min-height:24px;}"
+    pal = app.style().standardPalette()
+    for role, color in [(QPalette.Window, "#0d0e13"), (QPalette.Base, "#14151b"),
+                        (QPalette.Button,"#1b1c22"), (QPalette.ButtonText,WHITE), (QPalette.Text,WHITE),
+                        (QPalette.WindowText, WHITE), (QPalette.PlaceholderText,MUTED),
+                        (QPalette.Highlight,"#bd1527"), (QPalette.HighlightedText,"#ffffff")]:
+        pal.setColor(role, QColor(ink(color)))
+    app.setPalette(pal)
+    app.setStyleSheet(sheet(style))
+    for widget in app.allWidgets():
+        if hasattr(widget, "style_source"):
+            styled(widget, widget.style_source)
+        if hasattr(widget, "sadm_icon"):
+            pic = pix(*widget.sadm_icon)
+            if isinstance(widget, QLabel):
+                widget.setPixmap(pic)
+            else:
+                widget.setIcon(QIcon(pic))
+        QWidget.update(widget)

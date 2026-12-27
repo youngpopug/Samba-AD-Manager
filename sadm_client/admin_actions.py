@@ -186,6 +186,8 @@ class AdminActions:
         form = Form(self, "Расписание · время сервера " + self.data["zone"])
         form.flag("enabled", "Включить плановое копирование", cfg["enabled"])
         form.choice("weekday", "Период", WEEK, cfg["weekday"])
+        form.field("cron", "Cron (5 полей)", cfg.get("cron", "")).setMaxLength(96)
+        form.note("При заполненном cron учитывается только он. Очистите поле для обычного расписания.")
         for key,title,n in (("hour","Часы",24), ("minute","Минуты",60)):
             form.choice(key, title, {i:f"{i:02}" for i in range(n)}, cfg[key])
         form.note(f'После успешного запуска останется до {cfg["keep"]} исправных плановых копий.')

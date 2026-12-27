@@ -9,11 +9,11 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "SADM"
-NAME = "samba-ad-manager-0.4.0"
+NAME = "samba-ad-manager-0.5.0"
 
 
 def build(fedora=False):
-    dest = OUT / "Fedora44" / "0.4.0" if fedora else OUT
+    dest = OUT / "Fedora44" / "0.5.0" if fedora else OUT
     dist = ".fc44" if fedora else ".red80"
     dest.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="sadm-", dir="/tmp") as tmp:

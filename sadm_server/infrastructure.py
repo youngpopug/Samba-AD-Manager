@@ -5,6 +5,7 @@ from datetime import timedelta
 import hashlib
 import io
 import socket
+import os
 import time
 from types import SimpleNamespace
 from uuid import UUID
@@ -131,28 +132,34 @@ def manage_controller(d, cmd):
     raise Problem("missing")
 
 
-def services(d, repl):
+def services(d, repl, selected):
     started = time.monotonic()
     root = d.read("", ["defaultNamingContext", "domainFunctionality"])
     elapsed = round(1000 * (time.monotonic() - started), 1)
     data = [dict(name="LDAP", status="ok", note=val(root, "defaultNamingContext"), ms=elapsed)]
-    ports = {"Kerberos": 88, "DNS": 53, "SMB": 445}
+    if "ldap" not in selected:
+        data.clear()
+    ports = {"Kerberos": 88, "SMB": 445} if "service" in selected else {}
+    if "dns" in selected:
+        ports["DNS"] = 53
     with ThreadPoolExecutor(3) as pool:
         jobs = {k: pool.submit(probe, d.info.controller, v, d.info.realm) for k, v in ports.items()}
         for name, job in jobs.items():
             ms = job.result()
             data.append(dict(name=name, status="ok" if ms is not None else "error", ms=ms,
                              note="Запрос SOA домена · TCP 53" if name == "DNS" else f"TCP {ports[name]}"))
-    started = time.monotonic()
-    try:
-        from .policies import sysvol
-        sysvol(d).list(d.info.realm.lower() + "\\Policies")
-        result = "ok"
-    except Exception:
-        result = "error"
-    data.append(dict(name="SYSVOL", status=result, note="Чтение каталога Policies по SMB",
-                     ms=round(1000 * (time.monotonic() - started), 1)))
-    data.append(dict(name="Репликация", status=repl["status"], note=repl["note"], ms=None))
+    if "policy" in selected:
+        started = time.monotonic()
+        try:
+            from .policies import sysvol
+            sysvol(d).list(d.info.realm.lower() + "\\Policies")
+            result = "ok"
+        except Exception:
+            result = "error"
+        data.append(dict(name="SYSVOL", status=result, note="Чтение каталога Policies по SMB",
+                         ms=round(1000 * (time.monotonic() - started), 1)))
+    if "replica" in selected:
+        data.append(dict(name="Репликация", status=repl["status"], note=repl["note"], ms=None))
     return data, val(root, "domainFunctionality")
 
 
@@ -185,10 +192,11 @@ def inventory(d, nodes, owners):
     return sorted(nodes.values(), key=lambda c: (not c["local"], c["host"]))
 
 
-def inspect(d, section):
+def inspect(d, section, checks=None):
+    selected = set(checks or ("dc", "service", "ldap", "dns", "policy", "system", "replica", "fsmo"))
     started, end = time.monotonic(), now()
-    nodes = topology(d)
-    repl = replication(d, nodes)
+    nodes = topology(d) if selected & {"dc", "replica", "fsmo"} else {}
+    repl = replication(d, nodes) if "replica" in selected else {}
     out = dict(controller=d.info.controller, checked=end.isoformat(), replication=repl,
                uptime=uptime(), count=len(nodes))
     if section == "replication":
@@ -197,7 +205,7 @@ def inspect(d, section):
                         for row in site_links(d)]
         out["nodes"] = list(nodes.values())
         return out
-    out["services"], level = services(d, repl)
+    out["services"], level = services(d, repl, selected)
     out["level"] = {"0":"2000", "1":"2003 interim", "2":"2003", "3":"2008", "4":"2008 R2",
                     "5":"2012", "6":"2012 R2", "7":"2016", "10":"2025"}.get(level, level)
     if section == "overview":
@@ -205,7 +213,7 @@ def inspect(d, section):
         rows = d.search(d.base, f"(whenChanged>={since})", ["whenChanged"])
         out["activity"] = changed_hours((val(r, "whenChanged") for r in rows), end)
         return out
-    owners = roles(d)
+    owners = roles(d) if "fsmo" in selected else {}
     if section == "controllers":
         out["items"] = inventory(d, nodes, owners)
         out["roles"] = owners
@@ -215,27 +223,41 @@ def inspect(d, section):
     def check(group, name, ok, note, failure="warn"):
         results.append(dict(group=group, name=name, status="ok" if ok else failure, note=note, ms=None))
 
-    sync = clock_status()
-    check("Система", "Синхронизация времени", sync, {True:"NTP синхронизирован", False:"Проверьте службу NTP",
-          None:"Состояние недоступно. Проверьте timedatectl на сервере."}[sync])
-    ips = address(d.info.controller)
-    check("Сеть", "Разрешение имени DC", ips, ips or "Проверьте DNS и /etc/hosts", "error")
+    if "system" in selected:
+        sync = clock_status()
+        check("Система", "Синхронизация времени", sync, {True:"NTP синхронизирован", False:"Проверьте службу NTP",
+              None:"Состояние недоступно. Проверьте timedatectl на сервере."}[sync])
+    if "dns" in selected:
+        ips = address(d.info.controller)
+        check("Сеть", "Разрешение имени DC", ips, ips or "Проверьте DNS и /etc/hosts", "error")
     for item in nodes.values():
-        if item["host"] and not item["local"]:
+        if "dc" in selected and item["host"]:
             ms = probe(item["host"], 389, d.info.realm)
             check("Сеть", "LDAP · " + item["host"], ms is not None, "TCP 389", "error")
-    missing = [k for k, v in owners.items() if v.lower() not in {x["ntds"].lower() for x in nodes.values()}]
-    check("Каталог", "Владельцы FSMO", not missing, ", ".join(missing) or "Назначены все 5 ролей", "error")
-    try:
-        from .policies import policies, sysvol, gpt_version
-        items = policies(d)
-        smb = sysvol(d)
-        sample = items[:50]
-        bad = sum(gpt_version(d, smb, x["guid"]) != x["number"] for x in sample)
-        check("Каталог", "Версии GPO в AD и SYSVOL", sample and not bad,
-              f"Проверено {len(sample)} из {len(items)} · расхождений {bad}")
-    except Exception:
-        check("Каталог", "Версии GPO в AD и SYSVOL", False, "Проверьте доступ к GPT.INI")
+    if "fsmo" in selected:
+        missing = [k for k, v in owners.items() if v.lower() not in {x["ntds"].lower() for x in nodes.values()}]
+        check("Каталог", "Владельцы FSMO", not missing, ", ".join(missing) or "Назначены все 5 ролей", "error")
+    if "policy" in selected:
+        try:
+            from .policies import policies, sysvol, gpt_version
+            items = policies(d)
+            smb = sysvol(d)
+            sample = items[:50]
+            bad = sum(gpt_version(d, smb, x["guid"]) != x["number"] for x in sample)
+            check("Каталог", "Версии GPO в AD и SYSVOL", sample and not bad,
+                  f"Проверено {len(sample)} из {len(items)} · расхождений {bad}")
+        except Exception:
+            check("Каталог", "Версии GPO в AD и SYSVOL", False, "Проверьте доступ к GPT.INI")
+    if "ldap" in selected:
+        try:
+            base = d.read(d.base, ["objectGUID", "objectSid"])
+            check("Каталог", "Чтение базы AD", bool(base.get("objectGUID") and base.get("objectSid")),
+                  "Чтение идентификаторов корня домена по LDAP", "error")
+        except Exception:
+            check("Каталог", "Чтение базы AD", False, "Нет доступа к корню домена", "error")
+    if "system" in selected and hasattr(os, "getloadavg"):
+        load, cores = os.getloadavg()[0], os.cpu_count() or 1
+        check("Система", "Нагрузка CPU", load <= cores, f"За минуту {load:.2f} · логических ядер {cores}")
     out.update(items=results, duration=round(time.monotonic()-started, 2))
     return out
 
@@ -260,5 +282,5 @@ def dispatch(d, cmd):
             from .dns import run
             return run(d, cmd)
         if cmd["op"] == "inspect":
-            return inspect(d, section)
+            return inspect(d, section, cmd.get("checks"))
         return {"controllers": manage_controller, "replication": manage_replication}[section](d, cmd)

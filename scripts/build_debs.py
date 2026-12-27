@@ -9,11 +9,11 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "SADM" / "Debian-Ubuntu"
 PACKAGING = ROOT / "packaging"
-VERSION = "0.4.0-1"
+VERSION = "0.5.0-1"
 DEPENDS = {
     "client": ("python3 (>= 3.11), python3-pyside6.qtcore (>= 6.6.3.1), "
                "python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, "
-               "qt6-qpa-plugins, ca-certificates"),
+               "qt6-qpa-plugins, qt6-svg-plugins, ca-certificates"),
     "server": ("python3 (>= 3.11), python3-samba, python3-ldb, samba-ad-dc, samba-common-bin, "
                "samba-ad-provision, tdb-tools, "
                "python3-fastapi (>= 0.114), python3-pydantic (>= 2), python3-pydantic (<< 3), "
@@ -37,6 +37,7 @@ def build(part, base):
     for src in (ROOT / module).glob("[!.]*.py"):
         install(src, lib / src.name)
     if part == "server":
+        install(ROOT / "sadm_client/schedule.py", lib / "schedule.py")
         for unit in PACKAGING.glob("samba-ad-manager*.service"):
             dst = base / "usr/lib/systemd/system" / unit.name
             install(unit, dst)

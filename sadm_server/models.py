@@ -146,6 +146,7 @@ class BackupChange(Command):
     enabled: bool | None = None
     hour: int | None = Field(default=None, ge=0, le=23)
     minute: int | None = Field(default=None, ge=0, le=59)
+    cron: str = Field(default="", max_length=96)
     weekday: int | None = Field(default=None, ge=-1, le=6)
     keep: int | None = Field(default=None, ge=1, le=365)
     revision: int | None = Field(default=None, ge=0)

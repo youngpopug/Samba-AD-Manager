@@ -5,7 +5,7 @@ import sqlite3
 import sys
 import time
 
-from PySide6.QtCore import QStandardPaths, QThread, QTimer, Qt, Slot
+from PySide6.QtCore import QEvent, QStandardPaths, QThread, QTimer, Qt, Slot
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QDialog, QMainWindow, QMessageBox, QStackedWidget
 
@@ -13,7 +13,8 @@ from .dashboard import Dashboard
 from .login import LoginView
 from .network import ClientError, Connection, SessionExpired, parse_host
 from .store import Store
-from .theme import ASSETS, STYLE
+from .theme import ASSETS, apply_theme
+from .preferences import current
 
 
 class Request(QThread):
@@ -41,6 +42,12 @@ class Window(QMainWindow):
         self.setWindowTitle("Samba AD Manager")
         self.setMinimumSize(900, 600)
         self.store = store
+        current.update(store.settings())
+        apply_theme(current)
+        self.last_input = time.monotonic()
+        self.next_host = None
+        QApplication.instance().installEventFilter(self)
+        QApplication.instance().styleHints().colorSchemeChanged.connect(self.system_theme)
         self.connector = connector
         self.connection = None
         self.token = None
@@ -60,6 +67,29 @@ class Window(QMainWindow):
         self.login.back_requested.connect(self.reset)
         self.views.addWidget(self.login)
         self.fit(1120, 650)
+
+    def system_theme(self, *args):
+        if self.dashboard and self.dashboard.settings.draft["theme"]=="system":
+            self.dashboard.settings.preview()
+        elif not self.dashboard and current["theme"]=="system":
+            apply_theme(current)
+
+    def eventFilter(self,obj,event):
+        if event.type() in (QEvent.KeyPress,QEvent.MouseButtonPress,QEvent.Wheel):
+            self.last_input = time.monotonic()
+        return False
+
+    def switch_server(self,host,ca):
+        self.next_host = host,ca
+        self.logout()
+
+    def verify_host(self,host,ca,callback):
+        def probe():
+            try:
+                return self.connector(host,ca).probe()
+            except ClientError as error:
+                return error.with_traceback(None)
+        self.dashboard.monitor.task(probe,callback)
 
     def fit(self, width, height):
         if self.isMaximized() or self.isFullScreen():
@@ -128,6 +158,7 @@ class Window(QMainWindow):
             if isinstance(result, SessionExpired):
                 self.return_to_login("expired", str(result))
             else:
+                self.dashboard.monitor.observe(task.path,result)
                 task.callback(result)
         elif op in ("check", "heartbeat"):
             if error:
@@ -153,6 +184,8 @@ class Window(QMainWindow):
                 self.login.user.edit.clear()
                 self.dashboard = Dashboard(result, self.store)
                 self.dashboard.signout.connect(self.logout)
+                self.dashboard.settings.change_server.connect(self.switch_server)
+                self.dashboard.settings.verify.connect(self.verify_host)
                 self.dashboard.directory.request.connect(self.directory_request)
                 self.dashboard.infra.request.connect(self.directory_request)
                 self.dashboard.refresh.connect(self.refresh)
@@ -163,6 +196,14 @@ class Window(QMainWindow):
                 self.timer.start()
                 self.dashboard.directory.refresh()
                 self.dashboard.load_overview()
+                self.last_input = time.monotonic()
+                self.dashboard.monitor.start()
+                if current["restore_tabs"]:
+                    self.dashboard.settings.tabs.setCurrentIndex(int(self.store.read("settings_tab","0")))
+                if current["remember"]:
+                    page = int(self.store.read("last_page","0"))
+                    if 0 < page <= 14:
+                        self.dashboard.select(page)
         if self.queued and self.token and not self.pending and not self.ending:
             self.directory_request(*self.queued.popleft())
 
@@ -173,7 +214,8 @@ class Window(QMainWindow):
             self.queued.append((verb, path, data, callback))
             return
         self.start_request("directory", partial(self.connection.request, verb, path,
-                                                data=data, token=self.token, timeout=38))
+                                                data=data, token=self.token, timeout=current["timeout"]))
+        self.pending.path = path
         self.pending.callback = callback
 
     def restore_status(self):
@@ -187,6 +229,8 @@ class Window(QMainWindow):
             self.dashboard.directory.refresh()
             if self.dashboard.pages.currentIndex() == 0:
                 self.dashboard.load_overview()
+        elif self.dashboard and self.dashboard.pages.currentIndex() == 1:
+            self.dashboard.settings.reload()
         elif self.dashboard and self.dashboard.pages.currentIndex() == 4:
             self.dashboard.infra.reload()
         else:
@@ -194,6 +238,9 @@ class Window(QMainWindow):
 
     @Slot()
     def heartbeat(self):
+        if current["lock_idle"] and time.monotonic()-self.last_input >= 600:
+            self.logout()
+            return
         self.check("heartbeat")
 
     def check(self, operation):
@@ -208,6 +255,7 @@ class Window(QMainWindow):
         self.timer.stop()
         self.ending = True
         if self.dashboard:
+            self.dashboard.monitor.stop()
             self.dashboard.setEnabled(False)
         if self.pending:
             return
@@ -225,12 +273,21 @@ class Window(QMainWindow):
         if event:
             self.store.record(event)
         if self.dashboard:
+            self.dashboard.monitor.stop()
             for dialog in self.dashboard.findChildren(QDialog):
                 dialog.reject()
             self.views.removeWidget(self.dashboard)
             self.dashboard.deleteLater()
             self.dashboard = None
+        apply_theme(current)
         self.reset()
+        if self.next_host:
+            host, ca = self.next_host
+            self.next_host = None
+            self.login.address.edit.setText(host)
+            self.login.set_ca(ca)
+            if not self.closing:
+                QTimer.singleShot(0,self,self.probe)
         self.login.message.setText(message)
         if self.closing:
             self.close()
@@ -253,7 +310,6 @@ def main():
     app.setDesktopFileName("samba-ad-manager")
     app.setWindowIcon(QIcon(str(ASSETS / "logo.svg")))
     app.setStyle("Fusion")
-    app.setStyleSheet(STYLE)
     path = Path(QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation))
     try:
         store = Store(path / "client.sqlite3")

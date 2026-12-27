@@ -10,6 +10,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHeaderView, QLineE
                                QTableWidgetItem, QTabWidget, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
+from .preferences import formatted, current
+from .theme import styled,ink
+from .forms import ask
 from .directory import compact, pretty, clear_layout
 from .infra_actions import Actions, FLAGS, SETTINGS, OPTIONS, SWITCH
 from .network import ClientError
@@ -33,7 +36,6 @@ SECTIONS = {
 GOLD = "#ffbf57"
 COLORS = dict(ok=GREEN, warn=GOLD, error=RED, neutral=MUTED)
 STATUS = dict(ok="Успешно", warn="Внимание", error="Ошибка", neutral="Нет партнёров")
-LIMIT = 25
 
 
 def uptime_text(seconds):
@@ -42,8 +44,8 @@ def uptime_text(seconds):
     return f"{seconds//86400} д {seconds//3600%24} ч {seconds//60%60} мин"
 
 
-def moment(value):
-    return datetime.fromisoformat(value).astimezone().strftime("%d.%m.%Y %H:%M:%S") if value else "—"
+def moment(value,seconds=True):
+    return formatted(datetime.fromisoformat(value),seconds) if value else "—"
 
 
 def flow(widget, horizontal=False):
@@ -82,6 +84,8 @@ class InfraPage(QWidget, Actions):
     request = Signal(str, str, object, object)
     recorded = Signal(str)
     navigate = Signal(int)
+    checks_ready = Signal(object)
+    store = None
 
     def __init__(self, identity, directory):
         super().__init__()
@@ -106,7 +110,7 @@ class InfraPage(QWidget, Actions):
     def message(self, text="", color=MUTED):
         self.notice.setText(text)
         self.notice.setToolTip(text)
-        self.notice.setStyleSheet(f"font-size:13px;color:{color}")
+        styled(self.notice,f"font-size:13px;color:{color}")
         self.notice.setVisible(bool(text))
 
     def deactivate(self):
@@ -119,6 +123,8 @@ class InfraPage(QWidget, Actions):
         self.section, _, self.symbol, self.subs = SECTIONS[index]
         self.zone = self.object_id = ""
         self.sub = 0
+        if current["restore_tabs"] and self.store and self.subs and not quick:
+            self.sub = min(len(self.subs)-1,int(self.store.read("tab."+self.section,"0")))
         self.focus = self.query = self.filter_text = ""
         self.page = 0
         self.sort_column, self.desc = -1, False
@@ -177,6 +183,7 @@ class InfraPage(QWidget, Actions):
                                               name=text, status=status))
 
     def log_checks(self, result):
+        self.checks_ready.emit(result)
         self.recorded.emit("diagnostics")
         for r in result["items"]:
             self.log("diagnostics", r["name"] + " · " + r["note"], r["status"])
@@ -199,6 +206,9 @@ class InfraPage(QWidget, Actions):
 
     def post(self, payload, message="Изменения сохранены"):
         if self.busy:
+            return
+        if current["extra_confirm"] and not ask(self,"Подтверждение",
+                "Передать изменения контроллеру " + self.identity["controller"] + "?", "Применить", True):
             return
         section, serial = self.section, self.serial
         self.busy = True
@@ -233,6 +243,8 @@ class InfraPage(QWidget, Actions):
         if index == self.sub or index < 0:
             return
         old, self.sub = self.sub, index
+        if current["restore_tabs"] and self.store:
+            self.store.write("tab."+self.section,str(index))
         self.query = self.filter_text = self.focus = ""
         self.page, self.sort_column, self.desc = 0, -1, False
         self.message()
@@ -307,7 +319,7 @@ class InfraPage(QWidget, Actions):
             tiles = [("pulse", "Проверок", len(checks), WHITE),
                      ("check", "Успешно", sum(x["status"] == "ok" for x in checks), GREEN),
                      ("info", "Предупреждения", warnings, GOLD), ("off", "Ошибок", errors, RED),
-                     ("clock", "Последняя проверка", moment(data["checked"])[-8:], WHITE)]
+                     ("clock", "Последняя проверка", moment(data["checked"]).split(" ",1)[1], WHITE)]
         else:
             rep = data["replication"]
             state = rep["status"]
@@ -319,7 +331,7 @@ class InfraPage(QWidget, Actions):
                               ("pulse", "Версия Samba", self.identity["samba_version"], WHITE)])
             else:
                 tiles.extend([("domain", "Входящие связи", len(rep["links"]), WHITE),
-                              ("clock", "Проверено", moment(data["checked"])[-8:], WHITE)])
+                              ("clock", "Проверено", moment(data["checked"]).split(" ",1)[1], WHITE)])
         self.draw_tiles(tiles)
 
     def draw_tiles(self, tiles):
@@ -533,7 +545,7 @@ class InfraPage(QWidget, Actions):
         table.setSelectionMode(QAbstractItemView.SingleSelection)
         table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         table.verticalHeader().hide()
-        table.verticalHeader().setDefaultSectionSize(40)
+        table.verticalHeader().setDefaultSectionSize(32 if current["density"]=="compact" else 40)
         h = table.horizontalHeader()
         h.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         h.setMinimumSectionSize(80)
@@ -610,10 +622,11 @@ class InfraPage(QWidget, Actions):
                                         Qt.DescendingOrder if self.desc else Qt.AscendingOrder)
             self.table.horizontalHeader().setSortIndicatorShown(True)
         idx = next((i for i, r in enumerate(rows) if self.focus and self.focus in (r.get("id"), r.get("name"))), None)
-        pages = max(1, (len(rows)+LIMIT-1)//LIMIT)
-        self.page = idx//LIMIT if idx is not None else min(pages-1, max(0, self.page))
-        offset = self.page*LIMIT
-        self.visible = rows[offset:offset+LIMIT]
+        limit = current["page_size"]
+        pages = max(1, (len(rows)+limit-1)//limit)
+        self.page = idx//limit if idx is not None else min(pages-1, max(0, self.page))
+        offset = self.page*limit
+        self.visible = rows[offset:offset+limit]
         self.prev.setEnabled(self.page > 0)
         self.next.setEnabled(self.page < pages-1)
         self.page_no.setText(f"{self.page+1} / {pages}")
@@ -634,14 +647,14 @@ class InfraPage(QWidget, Actions):
                         color = RED if r["flags"] == 3 else GOLD
                     if k == "ms" and self.section == "controllers" and r["ms"] is None:
                         color = RED
-                    cell.setForeground(QColor(color))
+                    cell.setForeground(QColor(ink(color)))
                 self.table.setItem(i, j, cell)
         self.table.setVisible(bool(rows))
         self.empty.setVisible(not rows)
         if not rows and self.layout_mode == "replication":
             self.empty.setText(self.data["replication"]["note"])
         if rows:
-            self.table.selectRow(idx % LIMIT if idx is not None else 0)
+            self.table.selectRow(idx % limit if idx is not None else 0)
         self.table.blockSignals(False)
         self.selection_change()
 

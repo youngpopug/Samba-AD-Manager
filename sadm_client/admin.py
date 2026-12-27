@@ -90,7 +90,7 @@ class AdminPage(InfraPage, AdminActions):
         d = self.data
         if self.section not in ADMIN:
             return super().metrics()
-        checked = ("clock", "Проверено", moment(d["checked"])[-8:], WHITE)
+        checked = ("clock", "Проверено", moment(d["checked"]).split(" ",1)[1], WHITE)
         if self.section == "fsmo":
             bad = sum(x["status"] != "ok" for x in d["items"])
             self.draw_tiles([("shield","Состояние ролей","В норме" if not bad else f"Проверить · {bad}",
@@ -104,8 +104,8 @@ class AdminPage(InfraPage, AdminActions):
                              ("info","Рекомендаций",total,GOLD if total else WHITE), checked])
         else:
             items = d["items"]
-            last = moment(items[0]["created"])[:-3] if items else "—"
-            next_time = moment(d["settings"]["next"])[:-3] if d["settings"]["enabled"] else "Отключено"
+            last = moment(items[0]["created"],False) if items else "—"
+            next_time = moment(d["settings"]["next"],False) if d["settings"]["enabled"] else "Отключено"
             warning = (not items or any(x["status"] == "error" for x in items)
                        or bool(d["events"] and d["events"][0]["outcome"] != "ok"))
             status = "В работе" if d["job"] else "Внимание" if warning else "В норме"
@@ -269,8 +269,8 @@ class AdminPage(InfraPage, AdminActions):
             if self.sub in (1, 2):
                 if self.sub == 1:
                     values = [("Плановое копирование","Включено" if cfg["enabled"] else "Отключено"),
-                              ("Дни запуска", WEEK[cfg["weekday"]]),
-                              ("Время на сервере", f'{cfg["hour"]:02}:{cfg["minute"]:02} {d["zone"]}'),
+                              ("Дни запуска", cfg.get("cron") or WEEK[cfg["weekday"]]),
+                              ("Время на сервере", "По cron · " + d["zone"] if cfg.get("cron") else f'{cfg["hour"]:02}:{cfg["minute"]:02} {d["zone"]}'),
                               ("Следующий запуск на часах клиента",moment(cfg["next"]))]
                 else:
                     values = [("Хранить плановых копий",str(cfg["keep"])),("Ручные копии","До удаления"),

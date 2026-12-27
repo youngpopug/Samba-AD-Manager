@@ -1,4 +1,4 @@
-Samba AD Manager 0.4.0 — desktop client
+Samba AD Manager 0.5.0 — desktop client
 
 Python 3.14.11 (Python Software Foundation and contributors)
 https://www.python.org/downloads/release/python-31411/

@@ -108,7 +108,7 @@ def create_app(backend, clock=time.monotonic):
         for token in list(access.tokens):
             access.revoke(token)
 
-    app = FastAPI(title="Samba AD Manager", version="0.4.0", docs_url=None, redoc_url=None,
+    app = FastAPI(title="Samba AD Manager", version="0.5.0", docs_url=None, redoc_url=None,
                   lifespan=lifespan)
     domain = backend.domain
 
@@ -259,11 +259,15 @@ def create_app(backend, clock=time.monotonic):
 
     @app.get("/api/v1/infra/{section}", summary="Службы, GPO, DNS, DC, репликация, FSMO, безопасность, архивы и диагностика")
     def inspect(section: Section, zone: str = "", policy: UUID | None = None,
-                object_id: UUID | None = None, subject: UUID | None = None,
+                object_id: UUID | None = None, subject: UUID | None = None, checks: str = "",
                 current=Depends(access.current)):
         if len(zone) > 253:
             raise HTTPException(422, "invalid")
-        return execute(current, "inspect", section, zone=zone, policy=str(policy) if policy else "",
+        selected = checks.split(",") if checks else []
+        if selected and (section != "diagnostics" or len(selected) != len(set(selected)) or
+                         set(selected) - {"dc", "service", "ldap", "dns", "policy", "system", "replica", "fsmo"}):
+            raise HTTPException(422, "invalid")
+        return execute(current, "inspect", section, zone=zone, checks=selected, policy=str(policy) if policy else "",
                        object_id=str(object_id) if object_id else "", subject=str(subject) if subject else "")
 
     @app.post("/api/v1/infra/policies", summary="Свойства, параметры и связи GPO")

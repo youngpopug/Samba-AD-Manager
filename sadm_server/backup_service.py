@@ -18,6 +18,10 @@ from .backup_rpc import ADDRESS
 from . import delta
 from .delta import Refused
 from .models import BackupChange
+try:
+    from .schedule import next_local  # Installed with the server package.
+except ModuleNotFoundError:
+    from sadm_client.schedule import next_local  # Source checkout.
 
 ROOT = Path("/var/lib/sadm-backup")
 TOOL = "/usr/bin/samba-tool"
@@ -30,6 +34,8 @@ def timestamp():
 def next_run(settings, current):
     if not settings["enabled"]:
         return ""
+    if settings.get("cron"):
+        return next_local(settings["cron"], current).isoformat()
     # Construct each candidate in server local time so DST changes are respected.
     today = current.astimezone().date()
     for delta in range(8):
@@ -123,7 +129,8 @@ class Vault:
             item["dependent"] = item["id"] in parents
             item["can_extend"] = (not item["scheduled"] and item["status"] == "ok" and
                                   len(delta.chain(by_id, item)) <= delta.LIMIT)
-        return dict(state, free=shutil.disk_usage(self.root).free, zone=time.strftime("%Z"), checked=timestamp())
+        space = shutil.disk_usage(self.root)
+        return dict(state, free=space.free, total=space.total, zone=time.strftime("%Z"), checked=timestamp())
 
     def handle(self, payload):
         with self.lock:
@@ -140,8 +147,15 @@ class Vault:
                 if cmd.action == "schedule":
                     if None in (cmd.enabled, cmd.hour, cmd.minute, cmd.weekday):
                         raise Refused("invalid")
-                    cfg.update(enabled=cmd.enabled, hour=cmd.hour, minute=cmd.minute, weekday=cmd.weekday)
-                    cfg["next"] = next_run(cfg, datetime.now(timezone.utc))
+                    proposed = dict(cfg, enabled=cmd.enabled, hour=cmd.hour, minute=cmd.minute,
+                                    weekday=cmd.weekday, cron=cmd.cron)
+                    if cmd.keep is not None:
+                        proposed["keep"] = cmd.keep
+                    try:
+                        when = next_run(dict(proposed, enabled=True), datetime.now(timezone.utc))
+                    except (ValueError, OverflowError):
+                        raise Refused("invalid") from None
+                    cfg.update(proposed, next=when if cmd.enabled else "")
                 else:
                     if cmd.keep is None:
                         raise Refused("invalid")

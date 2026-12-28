@@ -11,7 +11,7 @@ def run(d, cmd):
         k:v for k,v in cmd.items() if k not in ("op", "kind", "id")}
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
-            conn.settimeout(8)
+            conn.settimeout(24 if data["action"].startswith("storage_") else 8)
             conn.connect(ADDRESS)
             conn.sendall(json.dumps(data).encode() + b"\n")
             with conn.makefile("rb") as stream:

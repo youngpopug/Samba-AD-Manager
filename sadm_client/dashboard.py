@@ -1,3 +1,4 @@
+from .i18n import tr, catalog
 from datetime import datetime, timedelta
 from PySide6.QtCore import QPointF, Qt, Signal, QTimer
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
@@ -14,19 +15,19 @@ from .infra import SECTIONS, COLORS, uptime_text
 from .admin import AdminPage
 from .theme import GREEN, MUTED, RED, WHITE, box, button, icon, label, pix, rule
 
-PAGES = [
+PAGES = catalog([
     ("home", "Обзор"), ("user", "Пользователи"), ("users", "Группы"),
     ("pc", "Компьютеры"), ("folder", "Подразделения (OU)"), ("file", "Групповые политики (GPO)"),
     ("globe", "DNS"), ("domain", "Контроллеры домена"), ("sync", "Репликация"),
     ("flag", "Роли FSMO"), ("shield", "Безопасность"), ("db", "Резервное копирование"),
     ("pulse", "Диагностика"), ("file", "Журнал событий"), ("gear", "Настройки"),
-]
-METRICS = [("user", "Пользователей"), ("users", "Групп"), ("pc", "Компьютеров"), ("folder", "Подразделений")]
+])
+METRICS = catalog([("user", "Пользователей"), ("users", "Групп"), ("pc", "Компьютеров"), ("folder", "Подразделений")])
 SERVICES = [("db", "LDAP"), ("shield", "Kerberos"), ("globe", "DNS"),
             ("domain", "SMB"), ("folder", "SYSVOL"), ("sync", "Репликация")]
-ACTIONS = [("user", "Создать\nпользователя", 1), ("users", "Создать\nгруппу", 2),
+ACTIONS = catalog([("user", "Создать\nпользователя", 1), ("users", "Создать\nгруппу", 2),
            ("folder", "Создать\nOU", 4), ("file", "Создать\nGPO", 5),
-           ("sync", "Проверить\nрепликацию", 8), ("db", "Резервная\nкопия", 11)]
+           ("sync", "Проверить\nрепликацию", 8), ("db", "Резервная\nкопия", 11)])
 
 
 def brief(text, width, size=14, color=WHITE, weight=400):
@@ -48,7 +49,7 @@ class ActivityGraph(QWidget):
     def __init__(self):
         super().__init__()
         self.setMinimumSize(320, 130)
-        self.setAccessibleName("Объекты по часу последнего изменения за 24 часа")
+        self.setAccessibleName(tr("Объекты по часу последнего изменения за 24 часа"))
         self.values = []
         self.end = None
 
@@ -57,7 +58,7 @@ class ActivityGraph(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         if not self.values:
             p.setPen(QColor(ink(MUTED)))
-            p.drawText(self.rect(), Qt.AlignCenter, "Нет данных")
+            p.drawText(self.rect(), Qt.AlignCenter, tr("Нет данных"))
             p.end()
             return
         values = self.values
@@ -115,7 +116,7 @@ class Dashboard(QWidget):
     signout = Signal()
     refresh = Signal()
 
-    def __init__(self, identity, store):
+    def __init__(self, identity, store, monitor=None):
         super().__init__()
         self.store = store
         self.identity = identity
@@ -123,7 +124,10 @@ class Dashboard(QWidget):
         self.count_values = []
         self.realm = identity["realm"]
         self.dc = identity["controller"]
-        self.monitor = Monitor(self)
+        self.monitor = monitor or Monitor(self)
+        if monitor:
+            monitor.setParent(self)
+            monitor.dashboard = self
         base = QVBoxLayout(self)
         base.setContentsMargins(0, 0, 0, 0)
         base.setSpacing(0)
@@ -133,8 +137,8 @@ class Dashboard(QWidget):
         content, body = box(True, 15, (20, 17, 20, 18))
         top, head = box(False, 12)
         title, header = box(True, 4)
-        self.heading = label("Обзор домена", 28, WHITE, 650)
-        self.hint = label("Сводная информация о домене Samba Active Directory", 14, MUTED)
+        self.heading = label(tr("Обзор домена"), 28, WHITE, 650)
+        self.hint = label(tr("Сводная информация о домене Samba Active Directory"), 14, MUTED)
         header.addWidget(self.heading)
         self.hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         header.addWidget(self.hint)
@@ -142,7 +146,7 @@ class Dashboard(QWidget):
         self.symbol.hide()
         head.addWidget(self.symbol)
         head.addWidget(title,1)
-        self.status = brief("Подключено к " + self.dc, 250, 13, GREEN)
+        self.status = brief(tr("Подключено к ") + self.dc, 250, 13, GREEN)
         self.connected = icon("check", 20, GREEN)
         head.addWidget(self.connected)
         head.addWidget(self.status)
@@ -158,7 +162,7 @@ class Dashboard(QWidget):
         user.setAccessibleName(account)
         user.setToolTip(account)
         menu = QMenu(user)
-        menu.addAction("Выйти из сеанса", self.signout.emit)
+        menu.addAction(tr("Выйти из сеанса"), self.signout.emit)
         user.setMenu(menu)
         head.addSpacing(8)
         head.addWidget(user)
@@ -190,10 +194,10 @@ class Dashboard(QWidget):
         base.addWidget(center, 1)
         bottom, info = box(False, 14, (18, 8, 18, 8), "bottom")
         info.addWidget(icon("shield", 17, GREEN))
-        info.addWidget(brief("Домен  " + self.realm, 192, 13))
+        info.addWidget(brief(tr("Домен  ") + self.realm, 192, 13))
         self.host_divider = rule(True)
         info.addWidget(self.host_divider)
-        self.footer_host = brief("Контроллер  " + self.dc, 285, 13)
+        self.footer_host = brief(tr("Контроллер  ") + self.dc, 285, 13)
         self.footer_host.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
         info.addWidget(self.footer_host)
         self.version_divider = rule(True)
@@ -201,9 +205,9 @@ class Dashboard(QWidget):
         self.footer_version = label("Samba  " + identity["samba_version"], 13)
         info.addWidget(self.footer_version)
         info.addStretch()
-        leave = button("  Выйти", "flat", "exit")
+        leave = button(tr("  Выйти"), "flat", "exit")
         leave.clicked.connect(self.signout)
-        self.bell = button("  Уведомления","flat","bell")
+        self.bell = button(tr("  Уведомления"),"flat","bell")
         self.bell.clicked.connect(self.settings.alert_history)
         info.addWidget(self.bell)
         info.addWidget(leave)
@@ -223,11 +227,11 @@ class Dashboard(QWidget):
         if not self.settings.isVisible():
             self.status.setText(self.status.fontMetrics().elidedText(text,Qt.ElideRight,245))
             self.status.setToolTip(text)
-            QTimer.singleShot(5000, self.status, lambda:self.status.setText("Подключено к "+self.dc))
+            QTimer.singleShot(5000, self.status, lambda:self.status.setText(tr("Подключено к ")+self.dc))
 
     def bell_count(self):
         n = self.monitor.unread
-        self.bell.setText("  Уведомления" + (f"  ·  {n}" if n else ""))
+        self.bell.setText(tr("  Уведомления") + (f"  ·  {n}" if n else ""))
 
     def record(self,operation):
         if current["log"]:
@@ -250,7 +254,7 @@ class Dashboard(QWidget):
             self.overview_timer.start(current["refresh_interval"]*1000)
         self.directory.apply_options()
         self.hint.setVisible(current["hints"] and self.width()>=1280)
-        self.nav.button(14).setToolTip("Настройки клиента и подключения")
+        self.nav.button(14).setToolTip(tr("Настройки клиента и подключения"))
         for b in self.nav.buttons():
             b.setFixedHeight(29 if current["density"]=="compact" else 34)
         self.restyle()
@@ -291,24 +295,24 @@ class Dashboard(QWidget):
     def build_menu(self, base):
         bar = QMenuBar()
         bar.setNativeMenuBar(False)
-        domain = bar.addMenu("Домен")
-        domain.addAction("Обзор", lambda: self.select(0))
-        domain.addAction("Сменить сервер…", self.signout.emit)
-        domain.addAction("Выйти из сеанса", self.signout.emit)
-        view = bar.addMenu("Вид")
-        view.addAction("Обновить", self.refresh.emit, "F5")
-        view.addAction("Локальная история", self.show_history)
-        self.favorites = view.addMenu("Избранное")
-        self.recent = view.addMenu("Недавние разделы")
+        domain = bar.addMenu(tr("Домен"))
+        domain.addAction(tr("Обзор"), lambda: self.select(0))
+        domain.addAction(tr("Сменить сервер…"), self.signout.emit)
+        domain.addAction(tr("Выйти из сеанса"), self.signout.emit)
+        view = bar.addMenu(tr("Вид"))
+        view.addAction(tr("Обновить"), self.refresh.emit, "F5")
+        view.addAction(tr("Локальная история"), self.show_history)
+        self.favorites = view.addMenu(tr("Избранное"))
+        self.recent = view.addMenu(tr("Недавние разделы"))
         view.aboutToShow.connect(self.navigation_menus)
-        tools = bar.addMenu("Инструменты")
-        tools.addAction("Диагностика", lambda: self.select(12))
-        tools.addAction("Настройки", lambda: self.select(14))
-        help_menu = bar.addMenu("Справка")
-        help_menu.addAction("О программе", lambda: QMessageBox.information(
-            self, "Samba AD Manager", "Samba AD Manager 0.5.0\n\n"
+        tools = bar.addMenu(tr("Инструменты"))
+        tools.addAction(tr("Диагностика"), lambda: self.select(12))
+        tools.addAction(tr("Настройки"), lambda: self.select(14))
+        help_menu = bar.addMenu(tr("Справка"))
+        help_menu.addAction(tr("О программе"), lambda: QMessageBox.information(
+            self, "Samba AD Manager", tr("Samba AD Manager 0.5.1\n\n"
             "Объекты каталога, GPO, DNS, контроллеры, репликация\n"
-            "FSMO, безопасность и резервные копии Samba AD."))
+            "FSMO, безопасность и резервные копии Samba AD.")))
         base.addWidget(bar)
 
     def navigation_menus(self):
@@ -327,7 +331,7 @@ class Dashboard(QWidget):
         title = label('Samba <span style="color:#ff3344">AD</span> Manager', 17, WHITE, 650)
         title.setTextFormat(Qt.RichText)
         lines.addWidget(title)
-        lines.addWidget(label("Центр управления Samba AD", 11, MUTED))
+        lines.addWidget(label(tr("Центр управления Samba AD"), 11, MUTED))
         row.addWidget(text)
         row.addStretch()
         col.addWidget(brand)
@@ -368,8 +372,8 @@ class Dashboard(QWidget):
         lines.addWidget(brief(self.realm, 220, 21, WHITE, 650))
         lines.addWidget(label("Samba Active Directory", 13))
         row.addWidget(brand, 2)
-        for name, value in [("Контроллер домена", self.dc), ("Версия Samba", self.identity["samba_version"]),
-                            ("Уровень домена", "—"), ("Время работы", "—")]:
+        for name, value in [(tr("Контроллер домена"), self.dc), (tr("Версия Samba"), self.identity["samba_version"]),
+                            (tr("Уровень домена"), "—"), (tr("Время работы"), "—")]:
             line = rule(True)
             row.addWidget(line)
             text, labels = box(True, 6)
@@ -389,7 +393,7 @@ class Dashboard(QWidget):
         column.addWidget(self.summary())
         tiles, group = box(False, 14)
         self.tile_row = group
-        stats, col, _ = card("chart", "Статистика домена")
+        stats, col, _ = card("chart", tr("Статистика домена"))
         grid = QGridLayout()
         grid.setSpacing(8)
         self.counts = []
@@ -407,21 +411,21 @@ class Dashboard(QWidget):
             grid.addWidget(tile, i//2, i%2)
         col.addLayout(grid, 1)
         group.addWidget(stats, 11)
-        services, col, _ = card("pulse", "Состояние служб")
+        services, col, _ = card("pulse", tr("Состояние служб"))
         rows, listing = box(True, 4)
         self.service_labels = {}
         for symbol, text in SERVICES:
             listing.addWidget(rule())
             item, line = box(False, 12, (6, 0, 6, 0))
             line.addWidget(icon(symbol, 17))
-            line.addWidget(label(text, 13))
+            line.addWidget(label(tr(text), 13))
             line.addStretch()
-            self.service_labels[text] = label("Нет данных", 12, MUTED)
+            self.service_labels[text] = label(tr("Нет данных"), 12, MUTED)
             line.addWidget(self.service_labels[text])
             listing.addWidget(item, 1)
         col.addWidget(rows, 1)
         group.addWidget(services, 10)
-        quick, col, _ = card("bolt", "Быстрые действия")
+        quick, col, _ = card("bolt", tr("Быстрые действия"))
         actions = QGridLayout()
         actions.setSpacing(8)
         for i, (symbol, text, page) in enumerate(ACTIONS):
@@ -445,15 +449,15 @@ class Dashboard(QWidget):
         column.addWidget(tiles, 11)
         lower, row = box(False, 14)
         self.lower_row = row
-        chart, col, header = card("chart", "Активность домена")
-        self.activity_total = label("24 ч", 12, MUTED)
+        chart, col, header = card("chart", tr("Активность домена"))
+        self.activity_total = label(tr("24 ч"), 12, MUTED)
         header.addWidget(self.activity_total)
         self.graph = ActivityGraph()
         col.addWidget(self.graph, 1)
-        col.addWidget(label("Объекты по часу последнего изменения · часовой пояс клиента", 12, MUTED))
+        col.addWidget(label(tr("Объекты по часу последнего изменения · часовой пояс клиента"), 12, MUTED))
         row.addWidget(chart, 11)
-        events, col, header = card("file", "История клиента")
-        all_events = button("Все события  →", "link")
+        events, col, header = card("file", tr("История клиента"))
+        all_events = button(tr("Все события  →"), "link")
         all_events.clicked.connect(self.show_history)
         header.addWidget(all_events)
         recent, self.recent_rows = box(True, 9)
@@ -476,13 +480,13 @@ class Dashboard(QWidget):
         for name, widget in self.service_labels.items():
             service = checks.get(name, {})
             state = service.get("status", "")
-            text = {"ok":"Доступно", "error":"Ошибка", "warn":"Внимание",
-                    "neutral":"Нет партнёров"}.get(state, "Нет данных")
+            text = {"ok":tr("Доступно"), "error":tr("Ошибка"), "warn":tr("Внимание"),
+                    "neutral":tr("Нет партнёров")}.get(state, tr("Нет данных"))
             if state == "ok" and service.get("ms") is not None:
-                text += f' · {service["ms"]} мс'
+                text += tr(' · {0} мс').format(service['ms'])
             widget.setText("●  " + text)
             styled(widget,"color:" + COLORS.get(state, MUTED))
-            widget.setToolTip(service.get("note", str(result) if not data else ""))
+            widget.setToolTip(tr(service.get("note", str(result) if not data else "")))
         self.host_info[0].setText(data.get("level") or "—")
         self.host_info[1].setText(uptime_text(data.get("uptime")))
         self.graph.values = data.get("activity", [])
@@ -491,10 +495,10 @@ class Dashboard(QWidget):
             self.graph.setToolTip("\n".join(
                 f"{local(self.graph.end-timedelta(hours=24-i)):%H:%M}   ·   {v}"
                 for i, v in enumerate(self.graph.values)))
-            self.activity_total.setText(f"{sum(self.graph.values)} за 24 ч")
+            self.activity_total.setText(tr('{0} за 24 ч').format(sum(self.graph.values)))
         else:
             self.graph.setToolTip(str(result))
-            self.activity_total.setText("Нет данных")
+            self.activity_total.setText(tr("Нет данных"))
         self.graph.update()
 
     def populate_recent(self, col, count):
@@ -502,7 +506,7 @@ class Dashboard(QWidget):
         for caption, timestamp in events:
             col.addWidget(rule())
             entry, row = box(False, 10)
-            is_error = caption in ("Вход не выполнен", "Связь с сервером потеряна")
+            is_error = caption in (tr("Вход не выполнен"), tr("Связь с сервером потеряна"))
             row.addWidget(icon("info" if is_error else "check", 17, RED if is_error else GREEN))
             row.addWidget(label(caption, 13))
             row.addStretch()
@@ -530,8 +534,8 @@ class Dashboard(QWidget):
         self.pages.insertWidget(2, self.history())
         self.symbol.hide()
         self.nav.button(13).setChecked(True)
-        self.heading.setText("История клиента")
-        self.hint.setText("Последние 100 локальных событий SADM")
+        self.heading.setText(tr("История клиента"))
+        self.hint.setText(tr("Последние 100 локальных событий SADM"))
         self.pages.setCurrentIndex(2)
 
     def select(self, index, quick=False, focus=None):
@@ -544,14 +548,14 @@ class Dashboard(QWidget):
         self.infra.deactivate()
         self.nav.button(index).setChecked(True)
         symbol, caption = PAGES[index]
-        self.heading.setText(caption if index else "Обзор домена")
+        self.heading.setText(caption if index else tr("Обзор домена"))
         self.hint.setText("Samba Active Directory" if index else
-                          "Сводная информация о домене Samba Active Directory")
+                          tr("Сводная информация о домене Samba Active Directory"))
         self.symbol.setVisible(index in range(1,5) or index in SECTIONS)
         if index == 14:
             self.symbol.setPixmap(pix("gear",40,RED))
             self.symbol.show()
-            self.hint.setText("Настройки подключения, интерфейса и управления доменом")
+            self.hint.setText(tr("Настройки подключения, интерфейса и управления доменом"))
             self.pages.setCurrentIndex(1)
             self.settings.reload()
             return

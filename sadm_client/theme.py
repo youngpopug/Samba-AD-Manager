@@ -223,6 +223,8 @@ QComboBox::drop-down {width:20px; border:none;}
 QFrame#setting QComboBox {min-width:76px;}
 QFrame#setting QComboBox, QFrame#setting QSpinBox {font-size:13px; padding:3px 6px; min-height:20px; background:#14151b;}
 QFrame#setting QPushButton#tool, QFrame#setting QPushButton#create {padding:6px 9px;}
+QFrame#setting QComboBox#location {font-size:14px; padding:6px 9px; font-weight:600;}
+QFrame#setting QComboBox#location:on {border:1px solid #ff3445;}
 QPushButton#preview {border:1px solid #41424c; border-radius:8px; padding:5px; font-size:12px;}
 QPushButton#preview:checked {border:2px solid #ff3445; background:#361820;}
 QTabBar#preferences::tab {border-radius:8px; margin-right:6px; padding:11px 15px; font-size:13px;}

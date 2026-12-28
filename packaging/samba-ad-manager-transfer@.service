@@ -1,0 +1,27 @@
+[Unit]
+Description=SADM backup transfer
+PartOf=samba-ad-manager-backup.service
+
+[Service]
+DynamicUser=yes
+User=sadm-transfer
+Environment=HOME=/tmp
+WorkingDirectory=/usr/lib/samba-ad-manager
+ExecStart=/usr/bin/python3 -EsB -m sadm_server.transfer
+StandardInput=socket
+StandardOutput=null
+StandardError=journal
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+InaccessiblePaths=-/var/lib/samba -/var/lib/sadm-backup -/var/lib/samba-ad-manager
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+UMask=0077
+LimitCORE=0
+RuntimeMaxSec=6h

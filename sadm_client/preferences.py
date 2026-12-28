@@ -1,30 +1,31 @@
 """Client-only, versioned settings. No domain objects, paths or credentials in profiles."""
+from .i18n import tr, catalog
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import json
 
 from .schedule import next_local
 
-THEMES = {"dark":"Тёмная", "light":"Светлая", "system":"Системная"}
-ACCENTS = {"red":"Красный", "blue":"Синий", "violet":"Фиолетовый", "green":"Зелёный"}
-CHANNELS = {"local":"В приложении", "mail":"Электронная почта", "telegram":"Telegram",
-            "teams":"Microsoft Teams", "hook":"Вебхук HTTPS"}
-LEVELS = {"error":"Критический", "high":"Высокий", "warn":"Предупреждение", "info":"Информация"}
-EVENTS = {"replica":"Сбой репликации", "fsmo":"Изменение ролей FSMO", "dc":"Недоступность контроллера",
+THEMES = catalog({"dark":"Тёмная", "light":"Светлая", "system":"Системная"})
+ACCENTS = catalog({"red":"Красный", "blue":"Синий", "violet":"Фиолетовый", "green":"Зелёный"})
+CHANNELS = catalog({"local":"В приложении", "mail":"Электронная почта", "telegram":"Telegram",
+            "teams":"Microsoft Teams", "hook":"Вебхук HTTPS"})
+LEVELS = catalog({"error":"Критический", "high":"Высокий", "warn":"Предупреждение", "info":"Информация"})
+EVENTS = catalog({"replica":"Сбой репликации", "fsmo":"Изменение ролей FSMO", "dc":"Недоступность контроллера",
           "dns":"Ошибки DNS", "backup":"Ошибка резервного копирования", "storage":"Заполнение хранилища",
           "account":"Создание или удаление объекта", "member":"Изменение членства в группах",
           "delay":"Задержка репликации", "errors":"Ошибки операций за час",
           "diagnosis":"Проблемы диагностики", "summary":"Сводка", "test":"Тестовое уведомление",
-          "update":"Доступно обновление"}
-CHECKS = {"dc":"Контроллеры домена", "dns":"DNS и разрешение имён", "service":"Службы Samba",
+          "update":"Доступно обновление"})
+CHECKS = catalog({"dc":"Контроллеры домена", "dns":"DNS и разрешение имён", "service":"Службы Samba",
           "ldap":"LDAP и чтение базы AD", "replica":"Репликация", "policy":"Политики и SYSVOL",
-          "fsmo":"Владельцы ролей FSMO", "system":"Время и нагрузка CPU"}
+          "fsmo":"Владельцы ролей FSMO", "system":"Время и нагрузка CPU"})
 ZONES = {"local":"Системный", **{i:f"UTC{i:+03}:00" for i in range(-12,15)}}
 ZONES[3] = "UTC+03:00 Москва"
-DATES = {"%d.%m.%Y":"ДД.ММ.ГГГГ", "%Y-%m-%d":"ГГГГ-ММ-ДД", "%m/%d/%Y":"ММ/ДД/ГГГГ"}
-SCHEDULES = {"off":"Отключено", "daily":"Ежедневно", "weekly":"Еженедельно",
-             "monthly":"Ежемесячно", "cron":"По расписанию cron"}
-OPTIONS = dict(theme=THEMES, accent=ACCENTS, density={"normal":"Комфортная", "compact":"Компактная"},
+DATES = catalog({"%d.%m.%Y":"ДД.ММ.ГГГГ", "%Y-%m-%d":"ГГГГ-ММ-ДД", "%m/%d/%Y":"ММ/ДД/ГГГГ"})
+SCHEDULES = catalog({"off":"Отключено", "daily":"Ежедневно", "weekly":"Еженедельно",
+             "monthly":"Ежемесячно", "cron":"По расписанию cron"})
+OPTIONS = dict(language={"ru":"Русский","en":"English"},theme=THEMES, accent=ACCENTS, density={"normal":"Комфортная", "compact":"Компактная"},
                scale=[90,100,110,120], zone=ZONES, date=DATES, clock=[24,12], numbers=["1 234,56","1,234.56"],
                page_size=[10,25,50,100], refresh_interval=[30,60,120,300],
                diag_plan=SCHEDULES, manual_type=["Полная","Инкрементальная"])
@@ -32,7 +33,7 @@ BOUNDS = dict(timeout=(5,180), connect_timeout=(3,60), repeat=(0,1440), history_
               storage=(1,100), delay=(1,1440), errors=(1,1000), failures=(1,100),
               diag_days=(1,365), diag_hour=(0,23), diag_minute=(0,59), diag_day=(1,31),
               diag_weekday=(0,6), summary_hour=(0,23), workers=(1,4))
-DEFAULTS = dict(theme="dark", accent="red", density="normal", scale=100, zone="local", date="%d.%m.%Y",
+DEFAULTS = dict(language="ru",theme="dark", accent="red", density="normal", scale=100, zone="local", date="%d.%m.%Y",
                 clock=24, numbers="1 234,56", page_size=10, timeout=60, workers=2, connect_timeout=15,
                 retry=True, nearest=False, auto_refresh=True, refresh_interval=60, cache=False,
                 updates=False, extra_confirm=False, log=True, lock_idle=False, hints=True,

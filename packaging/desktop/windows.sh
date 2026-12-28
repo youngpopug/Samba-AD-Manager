@@ -9,7 +9,7 @@ x86_64-w64-mingw32-gcc -municode -mwindows -O2 -s -static -o "app/Samba AD Manag
   launcher.c resources.o -luser32
 x86_64-w64-mingw32-objdump -p "app/Samba AD Manager.exe" | grep 'DLL Name'
 makensis -V2 installer.nsi
-installer=Samba-AD-Manager-0.5.0-x64.exe
+installer=Samba-AD-Manager-0.5.1-x64.exe
 7z t "$installer" | tail -6
 check=$(mktemp -d)
 7z x -o"$check" "$installer" > /dev/null

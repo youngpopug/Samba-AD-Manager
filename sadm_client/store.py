@@ -1,10 +1,11 @@
 """Client preferences and a bounded log of local application events only."""
+from .i18n import tr, catalog
 import sqlite3
 import json
 from datetime import datetime, timezone
 from .preferences import formatted, read_profile, export_profile, validate
 
-EVENTS = {
+EVENTS = catalog({
     "fsmo":"Изменён владелец роли FSMO", "security":"Обновлены настройки безопасности",
     "backups":"Принят запрос резервного копирования",
     "policies": "Политика или её связи изменены", "dns": "Настройки DNS изменены",
@@ -23,7 +24,7 @@ EVENTS = {
     "logout": "Выполнен выход из SADM",
     "expired": "Сеанс завершён сервером",
     "lost": "Связь с сервером потеряна",
-}
+})
 
 
 class Store:

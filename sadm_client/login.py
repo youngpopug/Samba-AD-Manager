@@ -1,3 +1,4 @@
+from .i18n import tr
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QRectF, Qt, Signal
@@ -67,7 +68,7 @@ class Field(QFrame):
         if password:
             self.eye = button("", symbol="hidden", size=22)
             self.eye.setCheckable(True)
-            self.eye.setToolTip("Показать или скрыть пароль")
+            self.eye.setToolTip(tr("Показать или скрыть пароль"))
             self.eye.toggled.connect(self.visibility)
             row.addWidget(self.eye)
             self.visibility(False)
@@ -117,7 +118,7 @@ class LoginView(QWidget):
         title = label('Samba <span style="color:#ff2537">AD</span> Manager', 42, WHITE, 700)
         title.setTextFormat(Qt.RichText)
         captions.addWidget(title)
-        captions.addWidget(label("Центр управления Samba Active Directory", 19, MUTED))
+        captions.addWidget(label(tr("Центр управления Samba Active Directory"), 19, MUTED))
         brand_row.addWidget(headings)
         brand_row.addStretch()
         col.addWidget(brand)
@@ -125,7 +126,7 @@ class LoginView(QWidget):
         col.addStretch(1)
         track, row = box(False, 11)
         self.steps = []
-        for i, caption in enumerate(("Подключение", "Авторизация", "Вход")):
+        for i, caption in enumerate((tr("Подключение"), tr("Авторизация"), tr("Вход"))):
             if i:
                 row.addWidget(rule(), 1)
             dot = QLabel()
@@ -148,18 +149,18 @@ class LoginView(QWidget):
         self.forms = QStackedWidget()
         self.forms.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         connect, fields = box(True, 10)
-        self.address = Field("server", "", "Введите адрес контроллера")
+        self.address = Field("server", "", tr("Введите адрес контроллера"))
         self.address.edit.setText(host)
         self.address.edit.returnPressed.connect(self.connect_requested)
         fields.addWidget(self.address)
-        fields.addWidget(label("Например, dc01.corp.local или IP-адрес из сертификата", 14, MUTED))
+        fields.addWidget(label(tr("Например, dc01.corp.local или IP-адрес из сертификата"), 14, MUTED))
         fields.addSpacing(4)
         cert, cert_row = box(False, 6)
         self.pick = button("", symbol="shield", color=MUTED)
         self.pick.clicked.connect(self.choose_ca)
         cert_row.addWidget(self.pick)
         self.clear = button("", symbol="close", color=MUTED)
-        self.clear.setToolTip("Вернуться к системным сертификатам")
+        self.clear.setToolTip(tr("Вернуться к системным сертификатам"))
         self.clear.clicked.connect(lambda: self.set_ca(""))
         cert_row.addWidget(self.clear)
         self.set_ca(ca)
@@ -169,9 +170,9 @@ class LoginView(QWidget):
         self.forms.addWidget(connect)
 
         auth, inputs = box(True, 13)
-        self.domain = Field("domain", "Домен", readonly=True)
-        self.user = Field("user", "Имя пользователя", "sAMAccountName")
-        self.password = Field("lock", "Пароль", password=True)
+        self.domain = Field("domain", tr("Домен"), readonly=True)
+        self.user = Field("user", tr("Имя пользователя"), "sAMAccountName")
+        self.password = Field("lock", tr("Пароль"), password=True)
         self.user.edit.returnPressed.connect(self.password.edit.setFocus)
         self.password.edit.returnPressed.connect(self.login_requested)
         for field in (self.domain, self.user, self.password):
@@ -184,7 +185,7 @@ class LoginView(QWidget):
         self.message.setFixedHeight(44)
         col.addWidget(self.message)
         bottom, actions = box(False, 12)
-        self.back = button("  Назад", "back", "back", size=22)
+        self.back = button(tr("  Назад"), "back", "back", size=22)
         self.back.setFixedSize(140, 52)
         self.back.clicked.connect(self.back_requested)
         actions.addWidget(self.back)
@@ -210,8 +211,8 @@ class LoginView(QWidget):
         p.end()
 
     def choose_ca(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Выберите доверенный сертификат", "",
-                                              "Сертификаты (*.pem *.crt *.cer);;Все файлы (*)")
+        path, _ = QFileDialog.getOpenFileName(self, tr("Выберите доверенный сертификат"), "",
+                                              tr("Сертификаты (*.pem *.crt *.cer);;Все файлы (*)"))
         if path:
             self.set_ca(path)
 
@@ -220,8 +221,8 @@ class LoginView(QWidget):
         name = Path(path).name
         if len(name) > 36:
             name = name[:24] + "…" + name[-10:]
-        self.pick.setText("  Сертификат  ·  " + name if path else "  Выбрать сертификат сервера или CA…")
-        self.pick.setToolTip(path or "По умолчанию используются системные корневые сертификаты")
+        self.pick.setText(tr("  Сертификат  ·  ") + name if path else tr("  Выбрать сертификат сервера или CA…"))
+        self.pick.setToolTip(path or tr("По умолчанию используются системные корневые сертификаты"))
         self.clear.setVisible(bool(path))
 
     def submit_page(self):
@@ -235,7 +236,7 @@ class LoginView(QWidget):
         self.submit.setEnabled(not active)
         self.back.setEnabled(not active)
         auth = self.forms.currentIndex() == 1
-        self.submit.setText(("Проверка…  " if active else ("Войти    " if auth else "Далее    ")))
+        self.submit.setText((tr("Проверка…  ") if active else (tr("Войти    ") if auth else tr("Далее    "))))
         self.message.clear()
 
     def clear_password(self):
@@ -252,9 +253,9 @@ class LoginView(QWidget):
         self.back.setVisible(bool(index))
         self.busy(False)
         self.domain.edit.setText(domain)
-        self.title.setText("Авторизация в домене" if index else "Введите адрес контроллера")
-        self.hint.setText("Введите учётные данные доменного пользователя" if index
-                          else "Адрес сервера с установленной службой Samba AD Manager")
+        self.title.setText(tr("Авторизация в домене") if index else tr("Введите адрес контроллера"))
+        self.hint.setText(tr("Введите учётные данные доменного пользователя") if index
+                          else tr("Адрес сервера с установленной службой Samba AD Manager"))
         for i, (dot, title) in enumerate(self.steps):
             active = i <= index
             styled(dot,"border-radius:19px; font-size:17px; font-weight:600;"

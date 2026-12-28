@@ -1,3 +1,4 @@
+from .i18n import tr, catalog
 from dataclasses import dataclass
 import http.client
 from ipaddress import ip_address
@@ -37,7 +38,7 @@ def parse_host(value):
             raise ValueError
         return name
     except (UnicodeError, ValueError):
-        raise ClientError("Укажите имя сервера или IP-адрес. Порт службы — 8443.") from None
+        raise ClientError(tr("Укажите имя сервера или IP-адрес. Порт службы — 8443.")) from None
 
 
 @dataclass(frozen=True)
@@ -49,7 +50,7 @@ class Connection:
         try:
             context = ssl.create_default_context(cafile=self.ca or None)
         except (OSError, ValueError):
-            raise ClientError("Не удалось прочитать сертификат. Выберите файл PEM или CRT.") from None
+            raise ClientError(tr("Не удалось прочитать сертификат. Выберите файл PEM или CRT.")) from None
         conn = http.client.HTTPSConnection(self.host, 8443, context=context, timeout=timeout)
         headers = {"Accept": "application/json"}
         if token:
@@ -61,7 +62,7 @@ class Connection:
                          json.dumps(data, ensure_ascii=False).encode() if data else None, headers)
             response = conn.getresponse()
             if response.status == 401 and token:
-                raise SessionExpired("Сеанс завершён. Войдите заново.")
+                raise SessionExpired(tr("Сеанс завершён. Войдите заново."))
             if response.status == 204 and method == "DELETE":
                 return {}
             if response.status != 200:
@@ -74,32 +75,32 @@ class Connection:
                         raise ClientError(DIRECTORY_ERRORS[reason])
 
                 raise ClientError({
-                    401: "Не удалось войти. Проверьте имя пользователя и пароль.",
-                    403: "Нет доступа. Требуется членство в группе Domain Admins.",
-                    422: "Проверьте введённые данные.",
-                    429: "Слишком много попыток. Повторите вход через минуту.",
-                    503: "Служба не смогла связаться с Samba AD.",
-                }.get(response.status, f"Ошибка службы SADM (HTTP {response.status})."))
+                    401: tr("Не удалось войти. Проверьте имя пользователя и пароль."),
+                    403: tr("Нет доступа. Требуется членство в группе Domain Admins."),
+                    422: tr("Проверьте введённые данные."),
+                    429: tr("Слишком много попыток. Повторите вход через минуту."),
+                    503: tr("Служба не смогла связаться с Samba AD."),
+                }.get(response.status, tr('Ошибка службы SADM (HTTP {0}).').format(response.status)))
             obj = json.loads(response.read(32 * 1024 * 1024))
             if not isinstance(obj, dict):
                 raise ValueError
             return obj
         except ssl.SSLCertVerificationError as exc:
             if exc.verify_code in (62, 64):
-                raise ClientError("Сертификат не содержит указанное имя или IP-адрес. Проверьте SAN.") from None
+                raise ClientError(tr("Сертификат не содержит указанное имя или IP-адрес. Проверьте SAN.")) from None
             if exc.verify_code in (9, 10):
-                raise ClientError("Проверьте срок действия сертификата и время на клиенте.") from None
-            raise ClientError("Проверьте имя сервера, срок и цепочку доверия сертификата.") from None
+                raise ClientError(tr("Проверьте срок действия сертификата и время на клиенте.")) from None
+            raise ClientError(tr("Проверьте имя сервера, срок и цепочку доверия сертификата.")) from None
         except ssl.SSLError:
-            raise ClientError("Сервер не установил защищённое соединение TLS.") from None
+            raise ClientError(tr("Сервер не установил защищённое соединение TLS.")) from None
         except socket.gaierror:
-            raise ClientError("Сервер не найден. Проверьте адрес и DNS.") from None
+            raise ClientError(tr("Сервер не найден. Проверьте адрес и DNS.")) from None
         except TimeoutError:
-            raise ClientError("Время ожидания ответа истекло.") from None
+            raise ClientError(tr("Время ожидания ответа истекло.")) from None
         except (OSError, http.client.HTTPException):
-            raise ClientError("Нет подключения. Проверьте адрес и доступность TCP 8443.") from None
+            raise ClientError(tr("Нет подключения. Проверьте адрес и доступность TCP 8443.")) from None
         except ValueError:
-            raise ClientError("Служба вернула некорректный ответ.") from None
+            raise ClientError(tr("Служба вернула некорректный ответ.")) from None
         finally:
             conn.close()
 
@@ -107,7 +108,7 @@ class Connection:
         info = self.request("GET", "server", timeout=timeout or current["connect_timeout"])
         if (info.get("service") != "SADM" or info.get("api") != 1
                 or not isinstance(info.get("realm"), str) or not info["realm"]):
-            raise ClientError("Сервер не поддерживает SADM API v1.")
+            raise ClientError(tr("Сервер не поддерживает SADM API v1."))
         return info["realm"]
 
     def login(self, realm, username, password):
@@ -116,7 +117,7 @@ class Connection:
         if (data.get("realm") != realm or not all(isinstance(data.get(k), str) and data[k]
                 for k in ("access_token", "username", "controller", "netbios", "samba_version"))
                 or not isinstance(data.get("expires_in"), int) or data["expires_in"] <= 0):
-            raise ClientError("Не удалось подтвердить сеанс.")
+            raise ClientError(tr("Не удалось подтвердить сеанс."))
         return data
 
     def check(self, token):
@@ -125,7 +126,7 @@ class Connection:
         except SessionExpired:
             raise
         except ClientError as error:
-            if current["retry"] and str(error).startswith(("Нет подключения","Время ожидания ответа истекло")):
+            if current["retry"] and str(error).startswith((tr("Нет подключения"),tr("Время ожидания ответа истекло"))):
                 return self.request("GET", "session", token=token, timeout=current["connect_timeout"])
             raise
 
@@ -133,7 +134,15 @@ class Connection:
         return self.request("DELETE", "session", token=token, timeout=3)
 
 
-DIRECTORY_ERRORS = {
+DIRECTORY_ERRORS = catalog({
+    "storage_path":"Нужен существующий каталог root с правами 0700 в /srv, /mnt, /media, /var/backups или /var/lib/sadm-backup.",
+    "storage_mount":"Внешний диск не смонтирован на контроллере.",
+    "storage_credentials":"Укажите пароль или секретный ключ для этого подключения.",
+    "storage_offline":"Нет доступа к хранилищу. Проверьте адрес, учётные данные и службу передачи.",
+    "storage_pin":"Неверный отпечаток ключа SSH. Сверьте SHA256 с администратором сервера.",
+    "storage_write":"Не удалось записать и прочитать файл. Проверьте путь, права и свободное место.",
+    "storage_cleanup":"Нет прав на удаление тестового объекта. Проверьте хранилище.",
+    "storage_dependency":"На контроллере нужен python3-paramiko для SFTP или python3-boto3 для S3.",
     "confirm": "Подтверждение не совпадает. Повторно проверьте выбранный объект.",
     "bad_target": "Выберите другой доступный контроллер домена с правом записи.",
     "role_failed": "Samba не подтвердила смену владельца. Сверьте права и владельцев на обоих DC.",
@@ -160,4 +169,4 @@ DIRECTORY_ERRORS = {
     "too_large": "Ответ каталога слишком велик.",
     "backend": "Не удалось выполнить операцию LDAP. Проверьте журнал SADM.",
     "invalid": "Проверьте имя, расположение и параметры объекта.",
-}
+})

@@ -108,7 +108,7 @@ def create_app(backend, clock=time.monotonic):
         for token in list(access.tokens):
             access.revoke(token)
 
-    app = FastAPI(title="Samba AD Manager", version="0.5.0", docs_url=None, redoc_url=None,
+    app = FastAPI(title="Samba AD Manager", version="0.5.1", docs_url=None, redoc_url=None,
                   lifespan=lifespan)
     domain = backend.domain
 
@@ -296,6 +296,9 @@ def create_app(backend, clock=time.monotonic):
 
     @app.post("/api/v1/infra/backups", summary="Операции с резервными копиями на контроллере")
     def backups(item: BackupChange, current=Depends(access.current)):
-        return execute(current, "manage", "backups", **item.model_dump(mode="json"))
+        data = item.model_dump(mode="json")
+        if item.storage and item.storage.secret:
+            data["storage"]["secret"] = item.storage.secret.get_secret_value()
+        return execute(current, "manage", "backups", **data)
 
     return app

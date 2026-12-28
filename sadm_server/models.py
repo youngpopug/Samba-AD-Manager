@@ -137,8 +137,23 @@ class SecurityChange(Command):
     confirmation: str = Field(default="", max_length=255)
 
 
+class Destination(Command):
+    kind: Literal["local", "external", "smb", "nas", "sftp", "s3"]
+    path: str = Field(default="", max_length=512)
+    host: str = Field(default="", max_length=253)
+    port: int = Field(default=0, ge=0, le=65535)
+    share: str = Field(default="", max_length=128)
+    domain: str = Field(default="", max_length=128)
+    user: str = Field(default="", max_length=192)
+    secret: SecretStr | None = Field(default=None, max_length=1024)
+    fingerprint: str = Field(default="", max_length=64)
+    bucket: str = Field(default="", max_length=63)
+    region: str = Field(default="", max_length=64)
+
+
 class BackupChange(Command):
-    action: Literal["create", "verify", "restore", "delete", "schedule", "retention"]
+    action: Literal["create", "verify", "restore", "delete", "schedule", "retention", "storage_check", "storage_save"]
+    storage: Destination | None = None
     backup: UUID | None = None
     base: UUID | None = None
     description: str = Field(default="", max_length=180)

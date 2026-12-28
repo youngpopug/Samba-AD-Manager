@@ -36,6 +36,20 @@ def self_test():
     settings.commit()
     if window.store.settings()["theme"] != "light" or settings.tabs.count() != 6:
         raise RuntimeError("Settings unavailable")
+    from sadm_client import i18n
+    settings.edit("language","en")
+    settings.commit()
+    i18n.set_language(window.store.settings()["language"])
+    english = Dashboard(dashboard.identity, window.store)
+    english.select(14)
+    editor = english.settings
+    editor.tabs.setCurrentIndex(3)
+    editor.location.setCurrentIndex(5)
+    if (english.heading.text() != "Settings" or editor.location.count() != 6
+            or editor.storage_labels["bucket"].text() != "Bucket"
+            or editor.storage_inputs["bucket"].parentWidget().isHidden()):
+        raise RuntimeError("English storage editor unavailable")
+    english.close()
     dashboard.close()
     window.close()
 

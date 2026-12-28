@@ -9,7 +9,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "SADM" / "Debian-Ubuntu"
 PACKAGING = ROOT / "packaging"
-VERSION = "0.5.0-1"
+VERSION = "0.5.1-1"
 DEPENDS = {
     "client": ("python3 (>= 3.11), python3-pyside6.qtcore (>= 6.6.3.1), "
                "python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, "
@@ -38,7 +38,7 @@ def build(part, base):
         install(src, lib / src.name)
     if part == "server":
         install(ROOT / "sadm_client/schedule.py", lib / "schedule.py")
-        for unit in PACKAGING.glob("samba-ad-manager*.service"):
+        for unit in [*PACKAGING.glob("samba-ad-manager*.service"), *PACKAGING.glob("samba-ad-manager*.socket")]:
             dst = base / "usr/lib/systemd/system" / unit.name
             install(unit, dst)
             dst.write_text(unit.read_text().replace("samba.service", "samba-ad-dc.service"))
@@ -59,7 +59,9 @@ def build(part, base):
     (control / "control").write_text(
         f"Package: {package}\nVersion: {VERSION}\nArchitecture: all\nSection: admin\nPriority: optional\n"
         "Maintainer: Samba AD Manager <sadm@localhost>\n"
-        f"Installed-Size: {size}\nDepends: {DEPENDS[part]}\nDescription: {description}\n")
+        f"Installed-Size: {size}\nDepends: {DEPENDS[part]}\n"
+        + ("Recommends: python3-paramiko, python3-boto3\n" if part=="server" else "")
+        + f"Description: {description}\n")
     (control / "md5sums").write_text("".join(
         f"{hashlib.md5(p.read_bytes(), usedforsecurity=False).hexdigest()}  {p.relative_to(base)}\n"
         for p in files if "etc" not in p.relative_to(base).parts))

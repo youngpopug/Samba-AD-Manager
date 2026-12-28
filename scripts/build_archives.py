@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "SADM"
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 RELEASE = DIST / "releases" / VERSION
 TARGETS = {
     "debian-ubuntu": ("Debian 13 / Ubuntu 26.04 LTS", DIST / "Debian-Ubuntu", f"_{VERSION}-1_all.deb"),
@@ -21,7 +21,7 @@ DESKTOP = {
     "macos-universal": ("macOS", f"Samba-AD-Manager-{VERSION}-universal.pkg"),
 }
 IMAGES = [ROOT / "sadm_client/assets/logo.svg"] + [
-    DIST / "screenshots" / name for name in ("overview.png", "server.png", "login.png", "settings.png", "settings-light.png")]
+    DIST / "screenshots" / name for name in ("overview.png", "server.png", "login.png", "settings.png", "settings-light.png", "storage.png")]
 
 
 def sums(files):

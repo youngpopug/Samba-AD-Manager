@@ -1,4 +1,4 @@
-"""Local root-only store. No archive bytes, shell fragments or paths from callers."""
+"""Root-only catalog and local Samba jobs. Network transfers use a separate sandbox."""
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import tempfile
@@ -15,7 +15,7 @@ import time
 from uuid import uuid4
 
 from .backup_rpc import ADDRESS
-from . import delta
+from . import delta, storage
 from .delta import Refused
 from .models import BackupChange
 try:
@@ -92,6 +92,8 @@ class Vault:
         else:
             settings = dict(enabled=False, hour=2, minute=0, weekday=-1, keep=7, revision=0, next="")
             self.state = dict(settings=settings, items=[], events=[], job=None)
+        self.state.setdefault("locations", {"default":dict(kind="local",path=str(root))})
+        self.state.setdefault("active","default")
         if self.state["job"]:
             job = self.state["job"]
             self.event(job["action"], job["id"], "interrupted")
@@ -123,13 +125,24 @@ class Vault:
 
     def listing(self):
         state = deepcopy(self.state)
+        locations = state.pop("locations")
+        active = state.pop("active")
+        state["storage"] = storage.public(locations[active])
         by_id = {i["id"]:i for i in state["items"]}
         parents = {item.get("base") for item in state["items"]}
         for item in state["items"]:
+            key = item.pop("location", "default")
+            target = locations[key]
+            item["storage"] = {k:v for k,v in target.items() if k not in ("secret","credential","user","domain","fingerprint")}
             item["dependent"] = item["id"] in parents
-            item["can_extend"] = (not item["scheduled"] and item["status"] == "ok" and
+            item["can_extend"] = (key == active and not item["scheduled"] and item["status"] == "ok" and
                                   len(delta.chain(by_id, item)) <= delta.LIMIT)
-        space = shutil.disk_usage(self.root)
+        try:
+            space = shutil.disk_usage(self.root if state["storage"]["kind"] in storage.REMOTE
+                                     else storage.directory(state["storage"], self.root))
+        except (OSError, Refused):
+            space = shutil.disk_usage(self.root)
+            state["unavailable"] = True
         return dict(state, free=space.free, total=space.total, zone=time.strftime("%Z"), checked=timestamp())
 
     def handle(self, payload):
@@ -139,6 +152,33 @@ class Vault:
             cmd = BackupChange.model_validate(payload)
             if self.state["job"]:
                 raise Refused("backup_busy")
+            if cmd.action in ("storage_check","storage_save"):
+                if not cmd.storage:
+                    raise Refused("invalid")
+                cfg = self.state["settings"]
+                saving = cmd.action == "storage_save"
+                if saving and cmd.revision != cfg["revision"]:
+                    raise Refused("stale")
+                key, location = storage.target(cmd.storage, self.state["locations"], self.root)
+                result = storage.probe(location, self.root)
+                if saving:
+                    old = deepcopy(self.state)
+                    self.state["locations"][key] = storage.protect(location,self.root)
+                    self.state["active"] = key
+                    used = {i.get("location","default") for i in self.state["items"]} | {key,"default"}
+                    self.state["locations"] = {k:v for k,v in self.state["locations"].items() if k in used}
+                    cfg["revision"] += 1
+                    self.event(cmd.action, "", "ok")
+                    try:
+                        self.save()
+                    except OSError:
+                        storage.discard_unused(self.state["locations"],old["locations"],self.root)
+                        self.state = old
+                        raise Refused("backup_failed") from None
+                    storage.discard_unused(old["locations"], self.state["locations"], self.root)
+                return dict(id=cmd.action, **result)
+            if cmd.storage is not None:
+                raise Refused("invalid")
             if cmd.action in ("schedule", "retention"):
                 previous = deepcopy(self.state)
                 cfg = self.state["settings"]
@@ -186,6 +226,8 @@ class Vault:
             item = next((i for i in self.state["items"] if i["id"] == str(cmd.base)), None)
             if action != "create" or not item or item["scheduled"] or item["status"] != "ok":
                 raise Refused("bad_base")
+            if item.get("location","default") != self.state["active"]:
+                raise Refused("bad_base")
             if len(delta.lineage(self.state["items"], item)) > delta.LIMIT:
                 raise Refused("bad_base")
         job = dict(action=action, id=uid, started=timestamp(), scheduled=scheduled)
@@ -199,17 +241,21 @@ class Vault:
         return dict(id=uid, queued=True)
 
     def remove(self, item):
-        archive = self.root / delta.filename(item)
-        archive.unlink(missing_ok=True)
+        cfg = self.state["locations"][item.get("location","default")]
+        storage.remove(self.root, storage.resolved(cfg,self.root), delta.filename(item))
         self.state["items"].remove(item)
 
     def process(self, job, item, description):
         action, uid = job["action"], job["id"]
         archive = self.root / (uid + ".tar.bz2")
+        key = self.state["active"] if action == "create" else item.get("location","default")
+        location = self.state["locations"][key]
         started = time.monotonic()
         result = "ok"
         changes = {}
         try:
+            if action != "delete":
+                location = storage.resolved(location,self.root)
             if action == "create":
                 work = self.root / ("incoming-" + uid)
                 work.mkdir(mode=0o700)
@@ -223,17 +269,21 @@ class Vault:
                     if item:
                         archive = self.root / (uid + ".sadm.bz2")
                         ready = work / "increment.sadm.bz2"
-                        changes.update(delta.write_delta(self.root, self.state["items"], item, files[0], ready),
-                                       base=item["id"])
+                        with storage.source_chain(self.root, location, self.state["items"], item) as origin:
+                            changes.update(delta.write_delta(origin, self.state["items"], item, files[0], ready),
+                                           base=item["id"])
                     ready.chmod(0o600)
-                    ready.rename(archive)
+                    storage.put(self.root, location, ready, archive.name)
+                    changes["location"] = key
                 finally:
                     shutil.rmtree(work)
             elif action in ("restore", "verify"):
-                with tempfile.TemporaryDirectory(dir=self.root) as tmp:
+                with (tempfile.TemporaryDirectory(dir=self.root) as tmp,
+                      storage.source_chain(self.root, location, self.state["items"], item) as origin):
+                    archive = origin / delta.filename(item)
                     if item.get("base"):
                         archive = Path(tmp) / "samba-backup-rebuilt.tar.bz2"
-                        delta.materialize(self.root, self.state["items"], item, archive)
+                        delta.materialize(origin, self.state["items"], item, archive)
                         changes["verified"] = inspect_archive(archive)["verified"]
                     else:
                         changes = inspect_archive(archive, item["sha256"])
@@ -253,8 +303,10 @@ class Vault:
                             shutil.rmtree(path)
                             raise
             elif action == "delete":
+                cfg = storage.resolved(location,self.root)
+                storage.remove(self.root,cfg,delta.filename(item))
                 with self.lock:
-                    self.remove(item)
+                    self.state["items"].remove(item)
             else:
                 raise Refused("invalid")
         except Refused as exc:
@@ -274,12 +326,13 @@ class Vault:
                     if job["scheduled"]:
                         # Never prune older copies until the new archive is in the persistent catalog.
                         self.save()
-                        scheduled = [i for i in self.state["items"] if i["scheduled"] and i["status"] == "ok"]
+                        scheduled = [i for i in self.state["items"] if i["scheduled"] and i["status"] == "ok"
+                                     and i.get("location","default") == key]
                         for old in scheduled[self.state["settings"]["keep"]:]:
                             try:
                                 self.remove(old)
                                 self.event("prune", old["id"], "ok")
-                            except OSError:
+                            except (OSError, Refused):
                                 self.event("prune", old["id"], "backup_failed")
                 if action in ("verify", "restore"):
                     if result == "ok":
@@ -292,8 +345,12 @@ class Vault:
                 self.event(action, uid, result)
                 logging.info("SADM backup %s %s %s", action, uid, result)
                 self.state["job"] = None
+                previous = self.state["locations"]
+                used = {i.get("location","default") for i in self.state["items"]} | {self.state["active"],"default"}
+                self.state["locations"] = {k:v for k,v in previous.items() if k in used}
                 try:
                     self.save()
+                    storage.discard_unused(previous,self.state["locations"],self.root)
                 except OSError:
                     logging.error("Cannot persist backup outcome")
                     self.state["events"][0]["outcome"] = "backup_failed"
@@ -304,7 +361,7 @@ class Handler(socketserver.StreamRequestHandler):
 
     def handle(self):
         try:
-            payload = json.loads(self.rfile.readline(4096))
+            payload = json.loads(self.rfile.readline(32768))
             result = self.server.vault.handle(payload)
         except Refused as exc:
             result = {"error":str(exc)}

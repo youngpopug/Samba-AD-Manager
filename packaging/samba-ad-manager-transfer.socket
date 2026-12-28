@@ -1,0 +1,10 @@
+[Unit]
+Description=SADM private interface for backup transfers
+PartOf=samba-ad-manager-backup.service
+
+[Socket]
+ListenStream=/run/sadm-transfer.sock
+SocketMode=0600
+Accept=yes
+RemoveOnStop=yes
+MaxConnections=4

@@ -1,4 +1,5 @@
 """Authenticated infrastructure workspace. Keep samples only for this sign-in."""
+from .i18n import tr, catalog
 from collections import defaultdict, deque
 from datetime import datetime
 from urllib.parse import urlencode
@@ -18,7 +19,7 @@ from .infra_actions import Actions, FLAGS, SETTINGS, OPTIONS, SWITCH
 from .network import ClientError
 from .theme import WHITE, GREEN, MUTED, RED, button, icon, label, pix, box, rule
 
-SECTIONS = {
+SECTIONS = catalog({
     5: ("policies", "Создание и управление объектами групповой политики домена", "file", []),
     6: ("dns", "Управление зонами и ресурсными записями домена", "globe",
         ["Зоны DNS", "Переадресация", "Условные пересылки", "Корневые подсказки", "Журнал"]),
@@ -32,16 +33,16 @@ SECTIONS = {
          ["Резервные копии", "Расписание", "Политика хранения", "Восстановление", "Проверка целостности"]),
     12: ("diagnostics", "Проверка служб и компонентов Samba AD", "pulse",
          ["Результаты", "Тесты", "Службы", "Сеть", "Журнал", "Отчёт"]),
-}
+})
 GOLD = "#ffbf57"
 COLORS = dict(ok=GREEN, warn=GOLD, error=RED, neutral=MUTED)
-STATUS = dict(ok="Успешно", warn="Внимание", error="Ошибка", neutral="Нет партнёров")
+STATUS = catalog(dict(ok="Успешно", warn="Внимание", error="Ошибка", neutral="Нет партнёров"))
 
 
 def uptime_text(seconds):
     if seconds is None:
         return "—"
-    return f"{seconds//86400} д {seconds//3600%24} ч {seconds//60%60} мин"
+    return tr('{0} д {1} ч {2} мин').format(seconds // 86400, seconds // 3600 % 24, seconds // 60 % 60)
 
 
 def moment(value,seconds=True):
@@ -139,7 +140,7 @@ class InfraPage(QWidget, Actions):
         self.serial += 1
         self.detail_serial += 1
         serial, section = self.serial, self.section
-        self.message("Получение данных с " + self.identity["controller"] + "…")
+        self.message(tr("Получение данных с ") + self.identity["controller"] + "…")
         self.content.setEnabled(False)
         params = {}
         if section == "security" and self.object_id:
@@ -154,8 +155,8 @@ class InfraPage(QWidget, Actions):
             self.content.setEnabled(True)
             if isinstance(reply, ClientError):
                 clear_layout(self.body)
-                self.message(str(reply) + "   ·   Повторить — F5", RED)
-                add_button(self.body, "Повторить запрос", "sync", self.refresh)
+                self.message(str(reply) + tr("   ·   Повторить — F5"), RED)
+                add_button(self.body, tr("Повторить запрос"), "sync", self.refresh)
                 self.body.addStretch()
                 if section == "security":
                     self.object_id = ""
@@ -170,7 +171,7 @@ class InfraPage(QWidget, Actions):
                 self.log_checks(reply)
             elif section == "replication":
                 r = reply["replication"]
-                self.log(section, r["note"], r["status"])
+                self.log(section, tr(r["note"]), r["status"])
             self.render()
             if quick and section == "backups" and not self.data.get("job"):
                 QTimer.singleShot(0, self, lambda: self.new_backup() if serial == self.serial else None)
@@ -186,7 +187,7 @@ class InfraPage(QWidget, Actions):
         self.checks_ready.emit(result)
         self.recorded.emit("diagnostics")
         for r in result["items"]:
-            self.log("diagnostics", r["name"] + " · " + r["note"], r["status"])
+            self.log("diagnostics", tr(r["name"]) + " · " + tr(r["note"]), r["status"])
 
     def scheduled_check(self):
         if self.diagnosing:
@@ -204,16 +205,18 @@ class InfraPage(QWidget, Actions):
                 self.log_checks(reply)
         self.request.emit("GET", "infra/diagnostics", None, done)
 
-    def post(self, payload, message="Изменения сохранены"):
+    def post(self, payload, message=None):
+        if message is None:
+            message = tr("Изменения сохранены")
         if self.busy:
             return
-        if current["extra_confirm"] and not ask(self,"Подтверждение",
-                "Передать изменения контроллеру " + self.identity["controller"] + "?", "Применить", True):
+        if current["extra_confirm"] and not ask(self,tr("Подтверждение"),
+                tr("Передать изменения контроллеру ") + self.identity["controller"] + "?", tr("Применить"), True):
             return
         section, serial = self.section, self.serial
         self.busy = True
         self.content.setEnabled(False)
-        self.message("Выполнение операции…")
+        self.message(tr("Выполнение операции…"))
 
         def received(reply):
             self.busy = False
@@ -316,22 +319,22 @@ class InfraPage(QWidget, Actions):
         if self.section == "diagnostics":
             errors = sum(x["status"] == "error" for x in checks)
             warnings = sum(x["status"] == "warn" for x in checks)
-            tiles = [("pulse", "Проверок", len(checks), WHITE),
-                     ("check", "Успешно", sum(x["status"] == "ok" for x in checks), GREEN),
-                     ("info", "Предупреждения", warnings, GOLD), ("off", "Ошибок", errors, RED),
-                     ("clock", "Последняя проверка", moment(data["checked"]).split(" ",1)[1], WHITE)]
+            tiles = [("pulse", tr("Проверок"), len(checks), WHITE),
+                     ("check", tr("Успешно"), sum(x["status"] == "ok" for x in checks), GREEN),
+                     ("info", tr("Предупреждения"), warnings, GOLD), ("off", tr("Ошибок"), errors, RED),
+                     ("clock", tr("Последняя проверка"), moment(data["checked"]).split(" ",1)[1], WHITE)]
         else:
             rep = data["replication"]
             state = rep["status"]
             nodes = data["count"]
-            tiles = [("server", "Контроллеры", nodes, WHITE),
-                     ("sync", "Репликация", STATUS[state], COLORS[state])]
+            tiles = [("server", tr("Контроллеры"), nodes, WHITE),
+                     ("sync", tr("Репликация"), STATUS[state], COLORS[state])]
             if self.section == "controllers":
-                tiles.extend([("roles", "Роли FSMO", sum(len(x["roles"]) for x in checks), WHITE),
-                              ("pulse", "Версия Samba", self.identity["samba_version"], WHITE)])
+                tiles.extend([("roles", tr("Роли FSMO"), sum(len(x["roles"]) for x in checks), WHITE),
+                              ("pulse", tr("Версия Samba"), self.identity["samba_version"], WHITE)])
             else:
-                tiles.extend([("domain", "Входящие связи", len(rep["links"]), WHITE),
-                              ("clock", "Проверено", moment(data["checked"]).split(" ",1)[1], WHITE)])
+                tiles.extend([("domain", tr("Входящие связи"), len(rep["links"]), WHITE),
+                              ("clock", tr("Проверено"), moment(data["checked"]).split(" ",1)[1], WHITE)])
         self.draw_tiles(tiles)
 
     def draw_tiles(self, tiles):
@@ -349,13 +352,13 @@ class InfraPage(QWidget, Actions):
     def zones(self):
         w, col = box(True, 9, (8, 12, 8, 10), "sheet")
         w.setMinimumWidth(128)
-        col.addWidget(label(" Структура DNS", 15, WHITE, 600))
+        col.addWidget(label(tr(" Структура DNS"), 15, WHITE, 600))
         tree = QTreeWidget()
         tree.setHeaderHidden(True)
         tree.setIndentation(14)
         tree.setMinimumWidth(100)
         for reverse in (False, True):
-            root = QTreeWidgetItem(tree, ["Обратные зоны" if reverse else "Прямые зоны"])
+            root = QTreeWidgetItem(tree, [tr("Обратные зоны") if reverse else tr("Прямые зоны")])
             root.setFlags(Qt.ItemIsEnabled)
             root.setIcon(0, QIcon(pix("globe", 16)))
             for z in self.data["zones"]:
@@ -376,49 +379,49 @@ class InfraPage(QWidget, Actions):
                 self.refresh()
         tree.currentItemChanged.connect(change)
         col.addWidget(tree, 1)
-        add_button(col, "Новая зона", "add", self.new_zone)
+        add_button(col, tr("Новая зона"), "add", self.new_zone)
         current = next((z for z in self.data["zones"] if z["name"] == self.zone), None)
-        remove = add_button(col, "Удалить зону", "delete", lambda: self.delete_zone(current))
+        remove = add_button(col, tr("Удалить зону"), "delete", lambda: self.delete_zone(current))
         remove.setEnabled(bool(current and not current["protected"]))
         return w
 
     def forwarding(self):
         w, col = box(True, 15, (22, 22, 22, 22), "sheet")
         col.addWidget(label(self.subs[self.sub], 18, WHITE, 600))
-        field(col, "Контроллер", self.identity["controller"])
+        field(col, tr("Контроллер"), self.identity["controller"])
         if self.sub == 1:
-            field(col, "dns forwarder · smb.conf", self.data["forwarders"] or "Параметр не задан")
-            paragraph(col, "Этот параметр относится к встроенному DNS Samba. Для BIND DLZ проверьте настройки BIND.", MUTED)
+            field(col, "dns forwarder · smb.conf", self.data["forwarders"] or tr("Параметр не задан"))
+            paragraph(col, tr("Этот параметр относится к встроенному DNS Samba. Для BIND DLZ проверьте настройки BIND."), MUTED)
         else:
             info = self.data.get("conditional")
             if info is None:
-                paragraph(col, "Сервер не предоставил данные о зонах пересылки по DNS RPC.", GOLD)
+                paragraph(col, tr("Сервер не предоставил данные о зонах пересылки по DNS RPC."), GOLD)
             elif not info:
-                paragraph(col, "Контроллер не сообщил о зонах условной пересылки в AD.")
+                paragraph(col, tr("Контроллер не сообщил о зонах условной пересылки в AD."))
             for zone in info or []:
                 field(col, zone["zone"], ", ".join(zone["servers"]))
-            paragraph(col, "Правила внешних резолверов, включая BIND, здесь не отображаются.", MUTED)
+            paragraph(col, tr("Правила внешних резолверов, включая BIND, здесь не отображаются."), MUTED)
         col.addStretch()
         self.body.addWidget(flow(w), 1)
 
     def owners(self):
         strip, row = box(False, 11)
         roles, col = box(True, 6, (16, 12, 16, 12), "card")
-        col.addWidget(label("Распределение ролей FSMO", 16, WHITE, 600))
+        col.addWidget(label(tr("Распределение ролей FSMO"), 16, WHITE, 600))
         for role, dn in self.data["roles"].items():
             host = next((n["host"] for n in self.rows if n["ntds"].lower() == dn.lower()), dn)
             line, group = box(False, 5)
             group.addWidget(compact(role, 170, 13, MUTED), 1)
-            group.addWidget(compact(host or "Не назначено", 350), 2)
+            group.addWidget(compact(host or tr("Не назначено"), 350), 2)
             col.addWidget(line)
         row.addWidget(roles, 1)
         status, col = box(True, 9, (16, 12, 16, 12), "card")
-        col.addWidget(label("Состояние репликации", 16, WHITE, 600))
+        col.addWidget(label(tr("Состояние репликации"), 16, WHITE, 600))
         rep = self.data["replication"]
-        paragraph(col, rep["note"], COLORS[rep["status"]])
-        paragraph(col, "Проверено   " + moment(self.data["checked"]), MUTED)
+        paragraph(col, tr(rep["note"]), COLORS[rep["status"]])
+        paragraph(col, tr("Проверено   ") + moment(self.data["checked"]), MUTED)
         col.addStretch()
-        add_button(col, "Открыть репликацию", "sync", lambda: self.navigate.emit(8))
+        add_button(col, tr("Открыть репликацию"), "sync", lambda: self.navigate.emit(8))
         row.addWidget(status, 1)
         self.body.addWidget(strip)
 
@@ -426,7 +429,7 @@ class InfraPage(QWidget, Actions):
         rep = self.data["replication"]
         strip, row = box(False, 9)
         card, col = box(True, 10, (15, 12, 15, 12), "card")
-        col.addWidget(label("Топология репликации", 16, WHITE, 600))
+        col.addWidget(label(tr("Топология репликации"), 16, WHITE, 600))
         links = {x["name"] for x in rep["links"]}
         graph, line = box(False, 9)
         if links:
@@ -439,8 +442,8 @@ class InfraPage(QWidget, Actions):
         col.addWidget(flow(graph, True))
         row.addWidget(card, 6)
         card, col = box(True, 8, (15, 12, 15, 12), "card")
-        col.addWidget(label("Разделы каталога", 16, WHITE, 600))
-        paragraph(col, rep["note"], COLORS[rep["status"]])
+        col.addWidget(label(tr("Разделы каталога"), 16, WHITE, 600))
+        paragraph(col, tr(rep["note"]), COLORS[rep["status"]])
         row.addWidget(card, 4)
         self.body.addWidget(strip)
 
@@ -449,14 +452,14 @@ class InfraPage(QWidget, Actions):
         s, tab = self.section, self.sub
         if (s, tab) in (("replication", 3), ("diagnostics", 4), ("dns", 4)):
             self.layout_mode = "log"
-            return list(self.history[s]), {"when":"Время", "name":"Событие сеанса", "status":"Результат"}
+            return list(self.history[s]), {"when":tr("Время"), "name":tr("Событие сеанса"), "status":tr("Результат")}
         if s == "dns":
-            return data["items"], {"name":"Имя", "record":"Тип", "value":"Значение", "ttl":"TTL, с"}
+            return data["items"], {"name":tr("Имя"), "record":tr("Тип"), "value":tr("Значение"), "ttl":tr("TTL, с")}
         if s == "policies":
-            return data["items"], {"name":"Имя GPO", "flags":"Состояние", "changed":"Изменено", "description":"Описание"}
+            return data["items"], {"name":tr("Имя GPO"), "flags":tr("Состояние"), "changed":tr("Изменено"), "description":tr("Описание")}
         if s == "controllers":
-            return data["items"], {"host":"Контроллер", "ip":"IP-адрес", "site":"Сайт", "roles":"FSMO",
-                                   "software":"Версия", "ms":"LDAP"}
+            return data["items"], {"host":tr("Контроллер"), "ip":tr("IP-адрес"), "site":tr("Сайт"), "roles":"FSMO",
+                                   "software":tr("Версия"), "ms":"LDAP"}
         if s == "diagnostics":
             rows = data["items"]
             if tab == 1:
@@ -465,69 +468,69 @@ class InfraPage(QWidget, Actions):
                 rows = data["services"]
             if tab == 3:
                 rows = [r for r in rows if r["group"] == "Сеть" or r["name"] in ("DNS", "Kerberos", "SMB", "LDAP")]
-            cols = {"name":"Проверка", "group":"Категория", "status":"Результат", "ms":"Отклик"}
+            cols = {"name":tr("Проверка"), "group":tr("Категория"), "status":tr("Результат"), "ms":tr("Отклик")}
             if tab == 5:
-                cols = {"name":"Проверка", "status":"Результат", "note":"Подробности"}
+                cols = {"name":tr("Проверка"), "status":tr("Результат"), "note":tr("Подробности")}
             return rows, cols
         if tab == 4:
             self.layout_mode = "sites"
-            return data["sites"], {"name":"Межсайтовая связь", "minutes":"Интервал, мин", "sites":"Сайты"}
+            return data["sites"], {"name":tr("Межсайтовая связь"), "minutes":tr("Интервал, мин"), "sites":tr("Сайты")}
         if tab == 2:
             self.layout_mode = "nodes"
-            return data["nodes"], {"name":"Контроллер", "host":"Имя DNS", "site":"Сайт"}
+            return data["nodes"], {"name":tr("Контроллер"), "host":tr("Имя DNS"), "site":tr("Сайт")}
         links = [dict(x, status=("error" if x["code"] or x["failures"] or not x["sync"]
                                  else "ok" if x["success"] else "warn")) for x in data["replication"]["links"]]
-        return links, {"name":"Источник", "nc":"Раздел (NC)", "success":"Последний успех", "status":"Результат"}
+        return links, {"name":tr("Источник"), "nc":tr("Раздел (NC)"), "success":tr("Последний успех"), "status":tr("Результат")}
 
     def build_toolbar(self):
         t = self.toolbar
         def put(key, text, symbol, slot, primary=False):
             self.actions[key] = add_button(t, text, symbol, slot, primary)
         if self.section == "policies":
-            put("new", "Создать GPO", "add", self.policy_form, True)
-            put("edit", "Изменить", "edit", lambda: self.policy_form("edit"))
-            put("delete", "Удалить", "delete", self.delete_policy)
-            put("copy", "Копировать", "file", lambda: self.policy_form("copy"))
-            put("import", "Импорт", "folder", self.import_policy)
-            put("export", "Экспорт", "arrow", self.export_policy)
+            put("new", tr("Создать GPO"), "add", self.policy_form, True)
+            put("edit", tr("Изменить"), "edit", lambda: self.policy_form("edit"))
+            put("delete", tr("Удалить"), "delete", self.delete_policy)
+            put("copy", tr("Копировать"), "file", lambda: self.policy_form("copy"))
+            put("import", tr("Импорт"), "folder", self.import_policy)
+            put("export", tr("Экспорт"), "arrow", self.export_policy)
         elif self.section == "dns" and not self.sub:
-            put("new", "Создать запись", "add", self.record_form, True)
+            put("new", tr("Создать запись"), "add", self.record_form, True)
             self.actions["new"].setEnabled(bool(self.zone))
-            put("edit", "Изменить", "edit", lambda: self.record_form("edit"))
-            put("delete", "Удалить", "delete", self.delete_record)
-            put("copy", "Копировать", "file", lambda: self.record_form("copy"))
+            put("edit", tr("Изменить"), "edit", lambda: self.record_form("edit"))
+            put("delete", tr("Удалить"), "delete", self.delete_record)
+            put("copy", tr("Копировать"), "file", lambda: self.record_form("copy"))
         elif self.section == "controllers":
-            put("join", "Добавить DC", "add", self.join, True)
-            put("edit", "Изменить", "edit", self.edit_controller)
-            put("diagnose", "Диагностика", "pulse", lambda: self.navigate.emit(12))
+            put("join", tr("Добавить DC"), "add", self.join, True)
+            put("edit", tr("Изменить"), "edit", self.edit_controller)
+            put("diagnose", tr("Диагностика"), "pulse", lambda: self.navigate.emit(12))
         elif self.section == "replication":
             if self.sub in (0, 1):
-                put("sync", "Запустить сейчас", "sync", self.sync, True)
+                put("sync", tr("Запустить сейчас"), "sync", self.sync, True)
             if self.sub == 4:
-                put("interval", "Интервал", "clock", self.interval, True)
-            put("kcc", "Пересчитать топологию", "domain", self.kcc)
-            put("diagnose", "Диагностика", "pulse", lambda: self.navigate.emit(12))
+                put("interval", tr("Интервал"), "clock", self.interval, True)
+            put("kcc", tr("Пересчитать топологию"), "domain", self.kcc)
+            put("diagnose", tr("Диагностика"), "pulse", lambda: self.navigate.emit(12))
         elif self.section == "diagnostics":
-            put("run", "Запустить проверку", "pulse", self.refresh, True)
+            put("run", tr("Запустить проверку"), "pulse", self.refresh, True)
             put("schedule", self.schedule_title(), "clock", self.set_schedule)
-            put("report", "Сохранить отчёт", "file", self.save_report)
-            t.addWidget(label(f'  Выполнено за {self.data["duration"]} с', 13, MUTED))
+            put("report", tr("Сохранить отчёт"), "file", self.save_report)
+            t.addWidget(label(tr('  Выполнено за {0} с').format(self.data['duration']), 13, MUTED))
             return
-        put("refresh", "Обновить", "sync", self.refresh)
+        put("refresh", tr("Обновить"), "sync", self.refresh)
 
     def build_table(self, col):
         line, row = box(False, 8)
         self.search = QLineEdit()
         self.search.setObjectName("search")
-        self.search.setPlaceholderText("Поиск по " + self.data["zone"] if self.section == "dns" and not self.sub
-                                       else "Поиск по таблице…")
+        self.search.setPlaceholderText(tr("Поиск по ") + self.data["zone"] if self.section == "dns" and not self.sub
+                                       else tr("Поиск по таблице…"))
         self.search.setClearButtonEnabled(True)
         self.search.setText(self.query)
         self.search.textChanged.connect(self.filter)
         row.addWidget(self.search, 1)
         self.category = next((x for x in ("record", "flags", "status", "effect", "area", "site") if x in self.columns), "")
         filters = QComboBox()
-        filters.addItem("Все", "")
+        filters.addItem(tr("Все"), "")
         for text in sorted({self.value(r, self.category) for r in self.rows if self.category}):
             filters.addItem(text, text)
         filters.setCurrentIndex(max(0, filters.findData(self.filter_text)))
@@ -561,7 +564,7 @@ class InfraPage(QWidget, Actions):
         h.sectionClicked.connect(self.sort)
         table.itemSelectionChanged.connect(self.selection_change)
         col.addWidget(table, 1)
-        self.empty = label("Нет записей", 15, MUTED)
+        self.empty = label(tr("Нет записей"), 15, MUTED)
         self.empty.setAlignment(Qt.AlignCenter)
         self.empty.setWordWrap(True)
         col.addWidget(self.empty, 1)
@@ -577,6 +580,8 @@ class InfraPage(QWidget, Actions):
 
     def value(self, r, k):
         v = r.get(k)
+        if self.section == "diagnostics" and k in ("name","note","group") and v:
+            return tr(v)
         if k == "flags":
             return FLAGS.get(v, "—")
         if k == "status":
@@ -586,9 +591,9 @@ class InfraPage(QWidget, Actions):
         if k in ("success", "attempt", "when"):
             return moment(v)
         if k == "ms":
-            return f"{v} мс" if v is not None else "Нет ответа" if self.section == "controllers" else "—"
+            return tr('{0} мс').format(v) if v is not None else tr("Нет ответа") if self.section == "controllers" else "—"
         if k == "group":
-            return v or "Службы"
+            return v or tr("Службы")
         if isinstance(v, list):
             return ", ".join(v) or "—"
         return str(v) if v not in (None, "") else "—"
@@ -630,7 +635,7 @@ class InfraPage(QWidget, Actions):
         self.prev.setEnabled(self.page > 0)
         self.next.setEnabled(self.page < pages-1)
         self.page_no.setText(f"{self.page+1} / {pages}")
-        self.counter.setText(f"{offset+1}–{offset+len(self.visible)} из {len(rows)}" if rows else "0 записей")
+        self.counter.setText(tr('{0}–{1} из {2}').format(offset + 1, offset + len(self.visible), len(rows)) if rows else tr("0 записей"))
         self.table.blockSignals(True)
         self.table.clearSelection()
         self.table.setRowCount(len(self.visible))
@@ -652,7 +657,7 @@ class InfraPage(QWidget, Actions):
         self.table.setVisible(bool(rows))
         self.empty.setVisible(not rows)
         if not rows and self.layout_mode == "replication":
-            self.empty.setText(self.data["replication"]["note"])
+            self.empty.setText(tr(self.data["replication"]["note"]))
         if rows:
             self.table.selectRow(idx % limit if idx is not None else 0)
         self.table.blockSignals(False)
@@ -674,7 +679,7 @@ class InfraPage(QWidget, Actions):
                     self.message(str(reply), RED)
                     return
                 if reply["item"]["version"] != r["version"]:
-                    self.message("Политика уже изменена. Нажмите F5.", GOLD)
+                    self.message(tr("Политика уже изменена. Нажмите F5."), GOLD)
                     return
                 self.detail = reply
                 self.properties()
@@ -711,81 +716,81 @@ class InfraPage(QWidget, Actions):
         if self.relations is not None:
             clear_layout(self.relations)
         self.props.addWidget(self.tabs, 1)
-        info = self.tab("Свойства")
+        info = self.tab(tr("Свойства"))
         if not r:
-            paragraph(info, self.data["replication"]["note"] if mode == "replication" else "Выберите запись в таблице.", MUTED)
+            paragraph(info, tr(self.data["replication"]["note"]) if mode == "replication" else tr("Выберите запись в таблице."), MUTED)
         elif mode == "policies":
             self.policy_details(r, info)
         elif mode == "dns":
             for k, caption in self.columns.items():
                 field(info, caption, self.value(r, k))
-            field(info, "Зона", self.data["zone"])
-            field(info, "Создано", pretty(r, "created"))
-            field(info, "Изменено", pretty(r, "changed"))
-            rep = self.tab("Репликация")
+            field(info, tr("Зона"), self.data["zone"])
+            field(info, tr("Создано"), pretty(r, "created"))
+            field(info, tr("Изменено"), pretty(r, "changed"))
+            rep = self.tab(tr("Репликация"))
             current = next(z for z in self.data["zones"] if z["name"] == self.data["zone"])
-            field(rep, "Раздел AD", current["partition"])
-            field(rep, "Версия узла · uSNChanged", r["version"])
-            add_button(rep, "Связи репликации", "sync", lambda: self.navigate.emit(8))
+            field(rep, tr("Раздел AD"), current["partition"])
+            field(rep, tr("Версия узла · uSNChanged"), r["version"])
+            add_button(rep, tr("Связи репликации"), "sync", lambda: self.navigate.emit(8))
             rep.addStretch()
         elif mode == "controllers":
             for k in ("host", "ip", "site", "software"):
                 field(info, self.columns[k], self.value(r, k))
-            field(info, "Глобальный каталог", "Да" if r["gc"] else "Нет")
-            field(info, "Режим", "Только чтение" if r["readonly"] else "Чтение и запись")
-            field(info, "Описание", r["description"])
+            field(info, tr("Глобальный каталог"), tr("Да") if r["gc"] else tr("Нет"))
+            field(info, tr("Режим"), tr("Только чтение") if r["readonly"] else tr("Чтение и запись"))
+            field(info, tr("Описание"), r["description"])
             if r["local"]:
-                field(info, "Время работы сервера", uptime_text(self.data["uptime"]))
-            for caption, text in [("Роли FSMO", self.value(r, "roles")),
-                                  ("Репликация", self.data["replication"]["note"] if r["local"] else
-                                   "Входящих разделов на текущем DC от этого партнёра — " +
+                field(info, tr("Время работы сервера"), uptime_text(self.data["uptime"]))
+            for caption, text in [(tr("Роли FSMO"), self.value(r, "roles")),
+                                  (tr("Репликация"), tr(self.data["replication"]["note"]) if r["local"] else
+                                   tr("Входящих разделов на текущем DC от этого партнёра — ") +
                                    str(sum(x["name"] == r["host"] for x in self.data["replication"]["links"])))]:
                 col = self.tab(caption)
                 paragraph(col, text)
                 col.addStretch()
-            col = self.tab("Службы")
+            col = self.tab(tr("Службы"))
             if r["local"]:
                 for s in self.data["services"]:
                     field(col, s["name"], STATUS[s["status"]], COLORS[s["status"]])
             else:
                 field(col, "TCP 389", self.value(r, "ms"))
-                paragraph(col, "Для всех проверок подключитесь к SADM на выбранном DC.", MUTED)
+                paragraph(col, tr("Для всех проверок подключитесь к SADM на выбранном DC."), MUTED)
             col.addStretch()
         elif mode == "sites":
-            field(info, "Интервал в минутах", r["minutes"])
+            field(info, tr("Интервал в минутах"), r["minutes"])
             for site in r["sites"]:
-                field(info, "Сайт", site)
+                field(info, tr("Сайт"), site)
         elif mode == "nodes":
-            field(info, "Имя DNS", r["host"])
-            field(info, "Сайт", r["site"])
-            field(info, "Объект NTDS", r["ntds"])
+            field(info, tr("Имя DNS"), r["host"])
+            field(info, tr("Сайт"), r["site"])
+            field(info, tr("Объект NTDS"), r["ntds"])
         elif mode == "replication":
-            field(info, "Источник", r["name"])
-            field(info, "Назначение", self.data["controller"])
-            field(info, "Раздел", r["nc"])
-            field(info, "Состояние", STATUS[r["status"]], COLORS[r["status"]])
-            stats = self.tab("Статистика")
+            field(info, tr("Источник"), r["name"])
+            field(info, tr("Назначение"), self.data["controller"])
+            field(info, tr("Раздел"), r["nc"])
+            field(info, tr("Состояние"), STATUS[r["status"]], COLORS[r["status"]])
+            stats = self.tab(tr("Статистика"))
             for dest in (info, stats):
-                field(dest, "Последняя попытка", moment(r["attempt"]))
-                field(dest, "Успешная синхронизация", moment(r["success"]))
-            field(stats, "Ошибок подряд", r["failures"])
-            field(stats, "Код DRS", f'{r["code"]} · {r["result"]}')
+                field(dest, tr("Последняя попытка"), moment(r["attempt"]))
+                field(dest, tr("Успешная синхронизация"), moment(r["success"]))
+            field(stats, tr("Ошибок подряд"), r["failures"])
+            field(stats, tr("Код DRS"), f'{r["code"]} · {r["result"]}')
             if r["code"]:
-                field(info, "Ошибка DRS", f'{r["code"]} · {r["result"]}', RED)
+                field(info, tr("Ошибка DRS"), f'{r["code"]} · {r["result"]}', RED)
             stats.addStretch()
         elif mode == "log":
-            field(info, "Время", moment(r["when"]))
-            field(info, "Событие", r["name"])
-            field(info, "Результат", STATUS[r["status"]], COLORS[r["status"]])
+            field(info, tr("Время"), moment(r["when"]))
+            field(info, tr("Событие"), r["name"])
+            field(info, tr("Результат"), STATUS[r["status"]], COLORS[r["status"]])
         elif mode == "diagnostics":
-            field(info, "Проверка", r["name"])
-            field(info, "Результат", STATUS[r["status"]], COLORS[r["status"]])
-            field(info, "Подробности", r["note"])
-            field(info, "Контроллер", self.data["controller"])
+            field(info, tr("Проверка"), r["name"])
+            field(info, tr("Результат"), STATUS[r["status"]], COLORS[r["status"]])
+            field(info, tr("Подробности"), tr(r["note"]))
+            field(info, tr("Контроллер"), self.data["controller"])
             if r["status"] != "ok":
-                field(info, "Рекомендации", self.advice(r))
-            add_button(info, "Повторить проверку", "pulse", self.refresh)
-            add_button(info, "Репликация", "sync", lambda: self.navigate.emit(8))
+                field(info, tr("Рекомендации"), self.advice(r))
+            add_button(info, tr("Повторить проверку"), "pulse", self.refresh)
+            add_button(info, tr("Репликация"), "sync", lambda: self.navigate.emit(8))
         info.addStretch()
         for key in ("edit", "copy", "sync", "diagnose", "export"):
             action = self.actions.get(key)
@@ -798,81 +803,81 @@ class InfraPage(QWidget, Actions):
         targets = self.data["targets"]
         key = r["dn"].lower()
         bound = [x for x in targets if key in x["links"]]
-        field(info, "Состояние", FLAGS.get(r["flags"]))
-        field(info, "Описание", r["description"])
-        field(info, "Создано", pretty(r, "created"))
-        field(info, "Изменено", pretty(r, "changed"))
-        field(info, "GUID политики", r["guid"])
-        field(info, "Путь SYSVOL", r["path"])
+        field(info, tr("Состояние"), FLAGS.get(r["flags"]))
+        field(info, tr("Описание"), r["description"])
+        field(info, tr("Создано"), pretty(r, "created"))
+        field(info, tr("Изменено"), pretty(r, "changed"))
+        field(info, tr("GUID политики"), r["guid"])
+        field(info, tr("Путь SYSVOL"), r["path"])
         if r["protected"]:
-            paragraph(info, "Защищённая политика", GOLD)
-        params = self.tab("Параметры")
+            paragraph(info, tr("Защищённая политика"), GOLD)
+        params = self.tab(tr("Параметры"))
         if self.detail:
             for k, title in SETTINGS.items():
                 field(params, title, SWITCH.get(self.detail["settings"].get(k)))
         params.addStretch()
-        impact = self.tab("Влияние")
-        paragraph(impact, "Прямые связи. Фильтры и результирующая политика не вычисляются.", MUTED)
+        impact = self.tab(tr("Влияние"))
+        paragraph(impact, tr("Прямые связи. Фильтры и результирующая политика не вычисляются."), MUTED)
         for obj in bound:
             field(impact, OPTIONS[obj["links"][key]], obj["dn"])
         impact.addStretch()
-        versions = self.tab("Версии")
-        field(versions, "Версия в AD", r["number"])
-        field(versions, "Версия в SYSVOL", self.detail.get("gpt"))
-        field(versions, "Пользователь", r["number"] >> 16)
-        field(versions, "Компьютер", r["number"] & 65535)
-        field(versions, "Объект AD", r["id"])
+        versions = self.tab(tr("Версии"))
+        field(versions, tr("Версия в AD"), r["number"])
+        field(versions, tr("Версия в SYSVOL"), self.detail.get("gpt"))
+        field(versions, tr("Пользователь"), r["number"] >> 16)
+        field(versions, tr("Компьютер"), r["number"] & 65535)
+        field(versions, tr("Объект AD"), r["id"])
         versions.addStretch()
         self.tab_group = QTabWidget()
         self.tab_group.setUsesScrollButtons(True)
         self.relations.addWidget(self.tab_group, 1)
-        links = self.tab(f"Связи ({len(bound)})")
-        paragraph(links, "Объекты, к которым привязана политика", MUTED)
+        links = self.tab(tr('Связи ({0})').format(len(bound)))
+        paragraph(links, tr("Объекты, к которым привязана политика"), MUTED)
         if not r["protected"]:
-            add_button(links, "Добавить или изменить", "add", lambda: self.binding(targets))
+            add_button(links, tr("Добавить или изменить"), "add", lambda: self.binding(targets))
         for obj in bound:
             links.addWidget(rule())
             field(links, OPTIONS[obj["links"][key]], obj["dn"])
             if not r["protected"]:
-                add_button(links, "Снять связь", "delete", lambda obj=obj: self.unbind(obj))
+                add_button(links, tr("Снять связь"), "delete", lambda obj=obj: self.unbind(obj))
         if not bound:
-            paragraph(links, "Связей нет")
+            paragraph(links, tr("Связей нет"))
         links.addStretch()
-        inh = self.tab("Наследование")
-        paragraph(inh, "Блокировка влияет на все наследуемые политики выбранного объекта, кроме принудительных.", MUTED)
-        add_button(inh, "Изменить наследование", "edit", lambda: self.binding(targets, True))
+        inh = self.tab(tr("Наследование"))
+        paragraph(inh, tr("Блокировка влияет на все наследуемые политики выбранного объекта, кроме принудительных."), MUTED)
+        add_button(inh, tr("Изменить наследование"), "edit", lambda: self.binding(targets, True))
         for obj in targets:
             if obj["blocked"]:
-                field(inh, "Заблокировано", obj["dn"])
+                field(inh, tr("Заблокировано"), obj["dn"])
         inh.addStretch()
-        acl = self.tab("Делегирование")
-        paragraph(acl, "Явное право применения политики. Права чтения и доступ других групп сохраняются.", MUTED)
+        acl = self.tab(tr("Делегирование"))
+        paragraph(acl, tr("Явное право применения политики. Права чтения и доступ других групп сохраняются."), MUTED)
         if not r["protected"]:
-            add_button(acl, "Делегировать", "users", self.delegate)
+            add_button(acl, tr("Делегировать"), "users", self.delegate)
         for sid in self.detail.get("delegates", []):
             entry = next((o for o in self.directory.items.values() if o.get("sid") == sid), None)
-            field(acl, "Применение GPO", entry["name"] if entry else sid)
+            field(acl, tr("Применение GPO"), entry["name"] if entry else sid)
             if entry and not r["protected"]:
-                add_button(acl, "Отозвать", "delete", lambda obj=entry: self.revoke(obj))
+                add_button(acl, tr("Отозвать"), "delete", lambda obj=entry: self.revoke(obj))
         acl.addStretch()
         self.tab_group = self.tabs
         if not self.detail:
-            paragraph(info, "Чтение SYSVOL…", MUTED)
+            paragraph(info, tr("Чтение SYSVOL…"), MUTED)
         elif self.detail["gpt"] != r["number"]:
-            paragraph(info, "Версии не совпадают или нет доступа к SYSVOL", GOLD)
+            paragraph(info, tr("Версии не совпадают или нет доступа к SYSVOL"), GOLD)
         else:
             info.addWidget(rule())
             count = len(self.detail["settings"])
-            field(info, "Параметры профиля SADM", f"Задано {count} из {len(SETTINGS)}")
+            field(info, tr("Параметры профиля SADM"), tr('Задано {0} из {1}').format(count, len(SETTINGS)))
 
     @staticmethod
     def advice(r):
         if r["status"] == "neutral":
-            return "Для проверки синхронизации нужен второй контроллер."
-        return {"SYSVOL":"Проверьте доступ к ресурсу SYSVOL по имени DC и права на каталог Policies.",
-                "DNS":"Проверьте ответ SOA домена, сетевой порт и настройки DNS Samba.",
-                "Kerberos":"Проверьте доступность KDC и соответствие realm в krb5.conf.",
-                "SMB":"Проверьте службу Samba и TCP 445.",
-                "Репликация":"Откройте входящие связи и проверьте время и код последней попытки.",
-                "Владельцы FSMO":"Сопоставьте владельцев ролей со списком доступных DC.",
-                }.get(r["name"], "Проверьте указанный компонент на сервере и повторите тест.")
+            return tr("Для проверки синхронизации нужен второй контроллер.")
+        return {"SYSVOL":tr("Проверьте доступ к ресурсу SYSVOL по имени DC и права на каталог Policies."),
+                "DNS":tr("Проверьте ответ SOA домена, сетевой порт и настройки DNS Samba."),
+                "Kerberos":tr("Проверьте доступность KDC и соответствие realm в krb5.conf."),
+                "SMB":tr("Проверьте службу Samba и TCP 445."),
+                tr("Репликация"):tr("Откройте входящие связи и проверьте время и код последней попытки."),
+                tr("Владельцы FSMO"):tr("Сопоставьте владельцев ролей со списком доступных DC."),
+                }.get(r["name"], tr("Проверьте указанный компонент на сервере и повторите тест."))

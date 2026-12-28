@@ -1,3 +1,4 @@
+from .i18n import tr
 from collections import deque
 from functools import partial
 from pathlib import Path
@@ -15,6 +16,7 @@ from .network import ClientError, Connection, SessionExpired, parse_host
 from .store import Store
 from .theme import ASSETS, apply_theme
 from .preferences import current
+from . import i18n
 
 
 class Request(QThread):
@@ -31,7 +33,7 @@ class Request(QThread):
         except ClientError as error:
             self.result = error.with_traceback(None)
         except Exception:
-            self.result = ClientError("Не удалось обработать ответ сервера.")
+            self.result = ClientError(tr("Не удалось обработать ответ сервера."))
         finally:
             self.call = None
 
@@ -43,6 +45,7 @@ class Window(QMainWindow):
         self.setMinimumSize(900, 600)
         self.store = store
         current.update(store.settings())
+        i18n.set_language(current['language'])
         apply_theme(current)
         self.last_input = time.monotonic()
         self.next_host = None
@@ -61,12 +64,63 @@ class Window(QMainWindow):
         self.timer.timeout.connect(self.heartbeat)
         self.views = QStackedWidget()
         self.setCentralWidget(self.views)
-        self.login = LoginView(*store.preferences())
+        self.create_login()
+        self.fit(1120, 650)
+
+    def create_login(self):
+        self.login = LoginView(*self.store.preferences())
         self.login.connect_requested.connect(self.probe)
         self.login.login_requested.connect(self.authenticate)
         self.login.back_requested.connect(self.reset)
         self.views.addWidget(self.login)
-        self.fit(1120, 650)
+
+    def attach(self, result, monitor=None):
+        self.dashboard = Dashboard(result, self.store, monitor)
+        self.dashboard.signout.connect(self.logout)
+        self.dashboard.settings.change_server.connect(self.switch_server)
+        self.dashboard.settings.verify.connect(self.verify_host)
+        self.dashboard.directory.request.connect(self.directory_request)
+        self.dashboard.infra.request.connect(self.directory_request)
+        self.dashboard.refresh.connect(self.refresh)
+        self.views.addWidget(self.dashboard)
+        self.views.setCurrentWidget(self.dashboard)
+        self.dashboard.settings.applied.connect(self.language_changed)
+
+    def language_changed(self):
+        if i18n.language != current["language"]:
+            QTimer.singleShot(0,self,self.translate_window)
+
+    def translate_window(self):
+        if i18n.language == current["language"] or self.closing:
+            return
+        old = self.dashboard
+        if self.pending or self.queued or (old and old.monitor.pending):
+            QTimer.singleShot(100,self,self.translate_window)
+            return
+        i18n.set_language(current["language"])
+        self.views.removeWidget(self.login)
+        self.login.deleteLater()
+        self.create_login()
+        if not old:
+            return
+        # Preserve the authenticated session, its original expiry and in-memory channels.
+        old.overview_timer.stop()
+        old.infra.deactivate()
+        old.settings.vault_poll.stop()
+        tab = old.settings.tabs.currentIndex()
+        self.attach(old.identity, old.monitor)
+        new = self.dashboard
+        new.settings.started = old.settings.started
+        new.recent_sections = old.recent_sections
+        new.infra.history = old.infra.history
+        new.bell_count()
+        self.views.removeWidget(old)
+        old.deleteLater()
+        new.settings.tabs.setCurrentIndex(tab)
+        new.select(14)
+        new.settings.feedback(tr("Настройки клиента сохранены"),True)
+        new.directory.refresh()
+        new.load_overview()
 
     def system_theme(self, *args):
         if self.dashboard and self.dashboard.settings.draft["theme"]=="system":
@@ -128,10 +182,10 @@ class Window(QMainWindow):
         username = self.login.user.edit.text().strip()
         password = self.login.password.edit.text()
         if not username or not password:
-            self.login.message.setText("Укажите имя пользователя и пароль.")
+            self.login.message.setText(tr("Укажите имя пользователя и пароль."))
             return
         if any(c in username for c in "\\/@"):
-            self.login.message.setText("Введите только имя пользователя. Домен уже выбран.")
+            self.login.message.setText(tr("Введите только имя пользователя. Домен уже выбран."))
             return
         realm = self.login.domain.edit.text()
         self.login.clear_password()
@@ -150,7 +204,7 @@ class Window(QMainWindow):
         if op == "login" and not error:
             self.token = result.pop("access_token")
         if op == "logout":
-            self.return_to_login("logout", "Сервер не подтвердил выход. Сеанс имеет ограниченный срок."
+            self.return_to_login("logout", tr("Сервер не подтвердил выход. Сеанс имеет ограниченный срок.")
                                  if error else "")
         elif self.closing or self.ending:
             self.logout()
@@ -164,7 +218,7 @@ class Window(QMainWindow):
             if error:
                 self.return_to_login("expired" if isinstance(result, SessionExpired) else "lost", str(result))
             elif op == "check":
-                self.dashboard.status.setText("Соединение подтверждено")
+                self.dashboard.status.setText(tr("Соединение подтверждено"))
                 QTimer.singleShot(2400, self.dashboard.status, self.restore_status)
         else:
             self.login.busy(False)
@@ -182,15 +236,7 @@ class Window(QMainWindow):
             elif op == "login":
                 self.store.record("login")
                 self.login.user.edit.clear()
-                self.dashboard = Dashboard(result, self.store)
-                self.dashboard.signout.connect(self.logout)
-                self.dashboard.settings.change_server.connect(self.switch_server)
-                self.dashboard.settings.verify.connect(self.verify_host)
-                self.dashboard.directory.request.connect(self.directory_request)
-                self.dashboard.infra.request.connect(self.directory_request)
-                self.dashboard.refresh.connect(self.refresh)
-                self.views.addWidget(self.dashboard)
-                self.views.setCurrentWidget(self.dashboard)
+                self.attach(result)
                 self.fit(1420, 830)
                 self.expires = time.monotonic() + result["expires_in"]
                 self.timer.start()
@@ -214,14 +260,16 @@ class Window(QMainWindow):
             self.queued.append((verb, path, data, callback))
             return
         self.start_request("directory", partial(self.connection.request, verb, path,
-                                                data=data, token=self.token, timeout=current["timeout"]))
+                                                data=data, token=self.token, timeout=(max(26,current["timeout"])
+                                                if data and data.get("action") in ("storage_save","storage_check")
+                                                else current["timeout"])))
         self.pending.path = path
         self.pending.callback = callback
 
     def restore_status(self):
         if self.dashboard:
             self.dashboard.status.setText(self.dashboard.status.fontMetrics().elidedText(
-                "Подключено к " + self.dashboard.dc, Qt.ElideMiddle, 250))
+                tr("Подключено к ") + self.dashboard.dc, Qt.ElideMiddle, 250))
 
     @Slot()
     def refresh(self):
@@ -246,7 +294,7 @@ class Window(QMainWindow):
     def check(self, operation):
         if self.token and not self.pending:
             if time.monotonic() >= self.expires:
-                self.return_to_login("expired", "Срок сеанса истёк. Войдите заново.")
+                self.return_to_login("expired", tr("Срок сеанса истёк. Войдите заново."))
             else:
                 self.start_request(operation, partial(self.connection.check, self.token))
 
@@ -314,8 +362,8 @@ def main():
     try:
         store = Store(path / "client.sqlite3")
     except (OSError, sqlite3.Error):
-        QMessageBox.warning(None, "Samba AD Manager", "Локальная история и настройки недоступны. "
-                            "До закрытия программы данные будут храниться только в памяти.")
+        QMessageBox.warning(None, "Samba AD Manager", tr("Локальная история и настройки недоступны. "
+                            "До закрытия программы данные будут храниться только в памяти."))
         store = Store(Path(":memory:"))
     window = Window(store)
     window.show()

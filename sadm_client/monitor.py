@@ -1,4 +1,5 @@
 """Session-bound client monitoring. Notification transports never receive AD credentials."""
+from .i18n import tr
 from collections import deque
 from datetime import datetime, timezone
 from email.message import EmailMessage
@@ -136,7 +137,7 @@ class Monitor(QObject):
 
     def task(self, work, callback):
         if len(self.pending) >= 16:
-            self.feedback.emit("Много фоновых задач. Повторите через минуту.", False)
+            self.feedback.emit(tr("Много фоновых задач. Повторите через минуту."), False)
             return
         self.sequence += 1
         self.pending[self.sequence] = callback
@@ -150,12 +151,12 @@ class Monitor(QObject):
 
     def check_update(self, manual=True):
         def answer(version):
-            if version and tuple(map(int,version.split("."))) > (0,5,0):
+            if version and tuple(map(int,version.split("."))) > (0,5,1):
                 self.alert("update", force=True)
-                self.feedback.emit("Доступна версия " + version + " в GitHub Releases", True)
+                self.feedback.emit(tr("Доступна версия ") + version + tr(" в GitHub Releases"), True)
             elif manual:
-                self.feedback.emit("Установлена актуальная версия" if version else
-                                   "Не удалось получить сведения о выпуске GitHub", bool(version))
+                self.feedback.emit(tr("Установлена актуальная версия") if version else
+                                   tr("Не удалось получить сведения о выпуске GitHub"), bool(version))
         self.task(latest, answer)
 
     def tick(self):
@@ -196,7 +197,7 @@ class Monitor(QObject):
         channels = list(targets or (["local"] if force else rule["channels"]))
         text = f"SADM · {LEVELS[level]} · {EVENTS[event]}"
         if event == "summary":
-            text += f" · За сутки {sum(time.time()-x['time']<86400 for x in self.alerts)} уведомлений"
+            text += tr(' · За сутки {0} уведомлений').format(sum((time.time() - x['time'] < 86400 for x in self.alerts)))
         configs = dict(self.channels)
         def deliver():
             failed = []
@@ -215,7 +216,7 @@ class Monitor(QObject):
             self.unread += 1
             self.changed.emit()
             if row["failed"]:
-                self.feedback.emit("Не доставлено · " + ", ".join(CHANNELS[c] for c in row["failed"]), False)
+                self.feedback.emit(tr("Не доставлено · ") + ", ".join(CHANNELS[c] for c in row["failed"]), False)
             elif event == "test" or "local" in channels:
                 self.feedback.emit(text, True)
         if channels == ["local"]:
@@ -258,10 +259,10 @@ class Monitor(QObject):
         basic = basic or not current["diag_extended"]
         checks = [k for k in current["checks"] if not basic or k in ("dc", "ldap", "dns", "service")]
         if not checks:
-            self.feedback.emit("Для базовой проверки выберите DC, LDAP, DNS или службы Samba.", False)
+            self.feedback.emit(tr("Для базовой проверки выберите DC, LDAP, DNS или службы Samba."), False)
             return
         self.busy = True
-        self.feedback.emit("Выполняется диагностика…", True)
+        self.feedback.emit(tr("Выполняется диагностика…"), True)
         def done(reply):
             self.busy = False
             if isinstance(reply, ClientError):
@@ -277,14 +278,14 @@ class Monitor(QObject):
     def report(self, data, basic=False, custom=False, checks=None):
         rows = [r for r in data["items"] if not custom or check_id(r) in (checks or current["checks"])]
         if not rows:
-            self.feedback.emit("Нет результатов для выбранных проверок", False)
+            self.feedback.emit(tr("Нет результатов для выбранных проверок"), False)
             return
         if custom:
             if current["log"]:
                 self.store.record("diagnostics")
             if current["diag_log"]:
                 for r in rows:
-                    self.dashboard.infra.log("diagnostics",r["name"]+" · "+r["note"],r["status"])
+                    self.dashboard.infra.log("diagnostics",tr(r["name"])+" · "+tr(r["note"]),r["status"])
         # Persist only check category, status and timing, never names, AD rows or notes.
         entry = dict(when=data["checked"], basic=basic, duration=data.get("duration",0),
                      checks=[[check_id(r),r["status"],r.get("ms")] for r in rows])
@@ -295,7 +296,7 @@ class Monitor(QObject):
         self.changed.emit()
         bad = sum(r["status"] in ("error","warn") for r in rows)
         if custom:
-            self.feedback.emit(f"Выполнено проверок {len(rows)} · замечаний {bad}",not bad)
+            self.feedback.emit(tr('Выполнено проверок {0} · замечаний {1}').format(len(rows), bad),not bad)
         if current["diag_notify"] and bad:
             self.alert("diagnosis")
 

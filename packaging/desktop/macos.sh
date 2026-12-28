@@ -4,7 +4,7 @@ cd "$(dirname "$0")/../.."
 work=$(cd "$1" && pwd)
 py=$2
 name="Samba AD Manager"
-version=0.5.0
+version=0.5.1
 app="$work/dist/$name.app"
 pkg="$work/out/Samba-AD-Manager-$version-universal.pkg"
 mkdir -p "$work/out" "$work/mac-licenses"

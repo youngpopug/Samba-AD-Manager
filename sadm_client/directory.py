@@ -1,4 +1,5 @@
 """One shared, memory-only view of the four directory sections."""
+from .i18n import tr, catalog
 from datetime import datetime
 from math import ceil
 from collections import Counter
@@ -19,17 +20,17 @@ from .theme import WHITE, GREEN, MUTED, RED, button, icon, label, pix, box, rule
 from .network import ClientError
 
 KINDS = ("user", "group", "computer", "ou")
-HINTS = ("Управление учётными записями и членством в группах",
+HINTS = catalog(("Управление учётными записями и членством в группах",
          "Группы безопасности и распространения домена",
          "Управление учётными записями компьютеров в домене",
-         "Управление организационной структурой домена")
-HEADERS = {
+         "Управление организационной структурой домена"))
+HEADERS = catalog({
     "user": [("name", "Логин"), ("display", "Полное имя"), ("parent", "Подразделение"), ("status", "Статус")],
     "group": [("name", "Имя группы"), ("category", "Тип"), ("area", "Область"), ("description", "Описание")],
     "computer": [("name", "Компьютер"), ("dns", "DNS-имя"), ("os", "ОС"), ("status", "Статус"), ("login", "Вход")],
     "ou": [("name", "Имя"), ("type", "Тип"), ("description", "Описание")],
-}
-ACTIONS = {
+})
+ACTIONS = catalog({
     "create": ("Создать", "add"), "edit": ("Изменить", "edit"), "delete": ("Удалить", "delete"),
     "move": ("Переместить", "folder"), "rename": ("Переименовать", "tag"),
     "password": ("Сбросить пароль", "key"), "unlock": ("Разблокировать", "lock"),
@@ -38,16 +39,16 @@ ACTIONS = {
     "protect": ("Защитить от удаления", "lock"), "unprotect": ("Снять защиту от удаления", "lock"),
     "refresh": ("Обновить", "sync"), "groups": ("Членство в группах", "users"),
     "link": ("Привязать GPO", "file"),
-}
+})
 
 
 def pretty(obj, key):
     if key == "status":
-        return "Отключён" if not obj["enabled"] else "Заблокирован" if obj["locked"] else "Активен"
+        return tr("Отключён") if not obj["enabled"] else tr("Заблокирован") if obj["locked"] else tr("Активен")
     if key == "area":
         return SCOPES.get(obj["scope"], "—")
     if key == "category":
-        return "Безопасность" if obj["security"] else "Распространение"
+        return tr("Безопасность") if obj["security"] else tr("Распространение")
     if key == "type":
         return TYPES[obj["kind"]]
     if key == "description" and not obj[key]:
@@ -126,7 +127,7 @@ class DirectoryPage(QWidget):
         self.middle.splitterMoved.connect(self.widths)
         col.addWidget(self.middle, 1)
         self.structure, tree_col = box(True, 9, (8, 12, 8, 9), "sheet")
-        tree_col.addWidget(label(" Структура домена", 14, WHITE, 600))
+        tree_col.addWidget(label(tr(" Структура домена"), 14, WHITE, 600))
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
         self.tree.setIndentation(15)
@@ -181,7 +182,7 @@ class DirectoryPage(QWidget):
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self.context_menu)
         body.addWidget(self.table, 1)
-        self.empty = label("Объектов не найдено", 13, MUTED)
+        self.empty = label(tr("Объектов не найдено"), 13, MUTED)
         self.empty.setAlignment(Qt.AlignCenter)
         body.addWidget(self.empty, 1)
         body.addWidget(rule())
@@ -191,11 +192,11 @@ class DirectoryPage(QWidget):
         self.prev.clicked.connect(lambda: self.turn(-1))
         self.next.clicked.connect(lambda: self.turn(1))
         self.number = button("", "create")
-        self.number.setToolTip("К первой странице")
+        self.number.setToolTip(tr("К первой странице"))
         self.number.clicked.connect(lambda: self.turn(-self.page))
         self.limit = QComboBox()
         self.limit.addItems(["10", "25", "50", "100"])
-        self.limit.setToolTip("Записей на странице")
+        self.limit.setToolTip(tr("Записей на странице"))
         self.limit.currentIndexChanged.connect(self.filter)
         line.addWidget(self.count)
         line.addStretch()
@@ -260,7 +261,7 @@ class DirectoryPage(QWidget):
         self.loading = True
         self.generation += 1
         self.focus_id = focus or (self.selection or {}).get("id")
-        self.info("Чтение каталога…")
+        self.info(tr("Чтение каталога…"))
         self.split.setEnabled(False)
 
         def loaded(reply):
@@ -268,7 +269,7 @@ class DirectoryPage(QWidget):
             self.split.setEnabled(True)
             if isinstance(reply, ClientError):
                 self.quick = False
-                self.info(str(reply) + "  ·  F5 — повторить.", RED)
+                self.info(str(reply) + tr("  ·  F5 — повторить."), RED)
                 return
             self.cached_at = time.monotonic()
             self.items = {o["id"]: o for o in reply["items"]}
@@ -297,14 +298,14 @@ class DirectoryPage(QWidget):
         self.generation += 1
         self.search.blockSignals(True)
         self.search.clear()
-        text = dict(user="пользователей", group="групп", computer="компьютеров", ou="объектов")[kind]
-        self.search.setPlaceholderText(f"Поиск {text}…")
+        text = dict(user=tr("пользователей"), group=tr("групп"), computer=tr("компьютеров"), ou=tr("объектов"))[kind]
+        self.search.setPlaceholderText(tr('Поиск {0}…').format(text))
         self.search.blockSignals(False)
         self.filters.blockSignals(True)
         self.filters.clear()
-        self.filters.addItem(QIcon(pix("filter", 15)), "Все", "")
-        options = {"group": ["Безопасность", "Распространение", *SCOPES.values()],
-                   "ou": [TYPES[k] for k in KINDS]}.get(kind, ["Активен", "Отключён", "Заблокирован"])
+        self.filters.addItem(QIcon(pix("filter", 15)), tr("Все"), "")
+        options = {"group": [tr("Безопасность"), tr("Распространение"), *SCOPES.values()],
+                   "ou": [TYPES[k] for k in KINDS]}.get(kind, [tr("Активен"), tr("Отключён"), tr("Заблокирован")])
         for f in options:
             self.filters.addItem(f, f)
         self.filters.blockSignals(False)
@@ -359,7 +360,7 @@ class DirectoryPage(QWidget):
         if node and self.kind == "ou":
             self.branch = node.data(0, Qt.UserRole)
             item = self.items[self.branch]
-            self.path.setText("Объекты  /  " + (item["name"] if item["kind"] != "root" else self.realm))
+            self.path.setText(tr("Объекты  /  ") + (item["name"] if item["kind"] != "root" else self.realm))
             self.path.setToolTip(item["dn"])
             self.page = 0
             self.populate()
@@ -407,7 +408,7 @@ class DirectoryPage(QWidget):
         self.page = chosen//size if chosen is not None else max(0, min(pages-1, self.page))
         start = self.page*size
         self.visible = rows[start:start+size]
-        self.count.setText(f"{start+1}–{start+len(self.visible)} из {len(rows)}" if rows else "0 записей")
+        self.count.setText(tr('{0}–{1} из {2}').format(start + 1, start + len(self.visible), len(rows)) if rows else tr("0 записей"))
         self.prev.setEnabled(self.page > 0)
         self.next.setEnabled(self.page < pages-1)
         self.number.setText(f"{self.page+1} / {pages}")
@@ -425,7 +426,7 @@ class DirectoryPage(QWidget):
                     cell.setIcon(QIcon(pix(ICONS[obj["kind"]], 17, RED if obj["kind"] in ("ou","group") else WHITE)))
                 if field == "status":
                     cell.setText("●  " + value)
-                    cell.setForeground(QColor(ink(GREEN if value == "Активен" else RED)))
+                    cell.setForeground(QColor(ink(GREEN if value == tr("Активен") else RED)))
                 cell.setToolTip(value)
                 self.table.setItem(i, j, cell)
         self.table.blockSignals(False)
@@ -482,7 +483,7 @@ class DirectoryPage(QWidget):
             self.table.setCurrentCell(i, 0)
             if self.kind == "ou":
                 menu = QMenu(self)
-                menu.addAction("Открыть", lambda: self.open_row(i))
+                menu.addAction(tr("Открыть"), lambda: self.open_row(i))
                 menu.exec(self.table.viewport().mapToGlobal(point))
             elif self.selection and self.selection["id"] == self.visible[i]["id"]:
                 menu = self.menu(self.actions())
@@ -527,7 +528,7 @@ class DirectoryPage(QWidget):
     def tool(self, op, small=False):
         title, symbol = ACTIONS[op]
         if op == "create" and self.kind == "ou":
-            title = "Создать OU"
+            title = tr("Создать OU")
         b = button("" if small else " " + title, "create" if op == "create" else "tool",
                    symbol, RED if op == "delete" else WHITE, 17)
         b.setToolTip(title)
@@ -544,7 +545,7 @@ class DirectoryPage(QWidget):
         for op in ops[:count]:
             self.toolbar.addWidget(self.tool(op, width < 485 and op != "create"))
         self.toolbar.addStretch()
-        more = button("Ещё  ", "tool")
+        more = button(tr("Ещё  "), "tool")
         m = self.menu(ops[count:], more)
         more.setMenu(m)
         self.toolbar.addWidget(more)
@@ -559,9 +560,9 @@ class DirectoryPage(QWidget):
             if item:
                 self.show_card(item)
             else:
-                self.panel.addWidget(label("Выберите объект в списке", 14, MUTED), 1, Qt.AlignCenter)
+                self.panel.addWidget(label(tr("Выберите объект в списке"), 14, MUTED), 1, Qt.AlignCenter)
             return
-        self.panel.addWidget(label("Чтение свойств…", 14, MUTED), 1, Qt.AlignCenter)
+        self.panel.addWidget(label(tr("Чтение свойств…"), 14, MUTED), 1, Qt.AlignCenter)
         def done(reply):
             if generation != self.generation:
                 return
@@ -585,13 +586,13 @@ class DirectoryPage(QWidget):
         row.addWidget(badge)
         text, lines = box(True, 4)
         lines.addWidget(compact(obj["name"], 244, 19, WHITE, 600))
-        subtitle = {"group": "Группа · " + pretty(obj, "category"),
+        subtitle = {"group": tr("Группа · ") + pretty(obj, "category"),
                     "user": obj["display"], "computer": obj["dns"]}.get(kind)
         lines.addWidget(compact(subtitle or TYPES[kind], 245, 13, MUTED))
         row.addWidget(text, 1)
         if kind in ("user", "computer"):
             status = pretty(obj, "status")
-            row.addWidget(label("● " + status, 12, GREEN if status == "Активен" else RED))
+            row.addWidget(label("● " + status, 12, GREEN if status == tr("Активен") else RED))
         col.addWidget(top)
         if kind in KINDS:
             bar, controls = box(False, 4)
@@ -614,18 +615,18 @@ class DirectoryPage(QWidget):
         self.property_tab(obj)
         if kind in ("user", "group", "computer"):
             if kind == "group":
-                self.relations(obj, "members", "Участники")
-                self.relations(obj, "nested", "Вложенные группы")
-            self.relations(obj, "groups", "Членство")
+                self.relations(obj, "members", tr("Участники"))
+                self.relations(obj, "nested", tr("Вложенные группы"))
+            self.relations(obj, "groups", tr("Членство"))
         if kind == "user":
             self.settings(obj)
         if kind == "ou":
-            self.relations(obj, "links", "Политики (GPO)")
-            self.relations(obj, "delegates", "Делегирование")
+            self.relations(obj, "links", tr("Политики (GPO)"))
+            self.relations(obj, "delegates", tr("Делегирование"))
         if kind == "computer":
             self.computer_info(obj)
         if kind in KINDS:
-            _, attrs = self.tab_page("Атрибуты")
+            _, attrs = self.tab_page(tr("Атрибуты"))
             for key, title in (("dn", "distinguishedName"), ("id", "objectGUID"), ("sid", "objectSid"),
                                ("sam", "sAMAccountName"), ("upn", "userPrincipalName"),
                                ("version", "uSNChanged"), ("primary", "primaryGroupID"),
@@ -665,21 +666,21 @@ class DirectoryPage(QWidget):
 
     def property_tab(self, obj):
         kind = obj["kind"]
-        _, col = self.tab_page("Свойства")
-        col.addWidget(label("Основная информация", 15, WHITE, 600))
+        _, col = self.tab_page(tr("Свойства"))
+        col.addWidget(label(tr("Основная информация"), 15, WHITE, 600))
         fields = {
-            "user": [("name", "Имя входа"), ("display", "Полное имя"), ("mail", "Почта"),
-                     ("phone", "Телефон"), ("department", "Отдел"), ("title", "Должность")],
-            "group": [("name", "Имя группы"), ("display", "Полное имя"), ("category", "Тип"),
-                      ("area", "Область действия"), ("mail", "Почта")],
-            "computer": [("name", "Имя компьютера"), ("dns", "DNS-имя"), ("os", "ОС"),
-                         ("os_version", "Версия ОС"), ("login", "Последний вход")],
-        }.get(kind, [("name","Имя"), ("dn","Полный путь"), ("type", "Тип")])
+            "user": [("name", tr("Имя входа")), ("display", tr("Полное имя")), ("mail", tr("Почта")),
+                     ("phone", tr("Телефон")), ("department", tr("Отдел")), ("title", tr("Должность"))],
+            "group": [("name", tr("Имя группы")), ("display", tr("Полное имя")), ("category", tr("Тип")),
+                      ("area", tr("Область действия")), ("mail", tr("Почта"))],
+            "computer": [("name", tr("Имя компьютера")), ("dns", tr("DNS-имя")), ("os", tr("ОС")),
+                         ("os_version", tr("Версия ОС")), ("login", tr("Последний вход"))],
+        }.get(kind, [("name",tr("Имя")), ("dn",tr("Полный путь")), ("type", tr("Тип"))])
         if kind in ("user", "group", "computer"):
-            fields += [("parent", "Размещение")]
-        fields += [("description", "Описание")]
+            fields += [("parent", tr("Размещение"))]
+        fields += [("description", tr("Описание"))]
         if kind in ("ou", "computer"):
-            fields += [("created", "Создан"), ("changed", "Изменён")]
+            fields += [("created", tr("Создан")), ("changed", tr("Изменён"))]
         for key, title in fields:
             self.line(col, title, pretty(obj, key), {"name": ICONS[kind], "mail":"mail",
                               "parent":"folder", "login":"clock", "dns":"globe", "display":"user",
@@ -687,46 +688,46 @@ class DirectoryPage(QWidget):
         if kind in ("root", "container", "ou"):
             kids = [o["kind"] for o in self.items.values() if o["parent"].casefold() == obj["dn"].casefold()]
             col.addSpacing(6)
-            col.addWidget(label("Прямые потомки", 15, WHITE, 600))
-            for k, title in zip(KINDS, ["Пользователи", "Группы", "Компьютеры", "Подразделения"]):
+            col.addWidget(label(tr("Прямые потомки"), 15, WHITE, 600))
+            for k, title in zip(KINDS, [tr("Пользователи"), tr("Группы"), tr("Компьютеры"), tr("Подразделения")]):
                 self.line(col, title, str(kids.count(k)), ICONS[k])
             w = self.tool("create")
-            w.setText(" Создать вложенное OU")
+            w.setText(tr(" Создать вложенное OU"))
             col.addWidget(w)
         if kind == "group":
-            self.line(col, "Управление через SADM", "Domain Admins", "shield")
-            self.line(col, "Прямые участники", str(len(obj["members"])), "users")
-            self.line(col, "Вложенные группы", str(sum(
+            self.line(col, tr("Управление через SADM"), "Domain Admins", "shield")
+            self.line(col, tr("Прямые участники"), str(len(obj["members"])), "users")
+            self.line(col, tr("Вложенные группы"), str(sum(
                 self.by_dn.get(d.casefold(), {}).get("kind") == "group" for d in obj["members"])), "domain")
         if kind in ("ou", "group"):
             col.addWidget(self.tool("unprotect" if obj["protected"] else "protect"))
         if kind in ("user", "computer"):
             col.addSpacing(7)
-            col.addWidget(label("Состояние учётной записи", 15, WHITE, 600))
-            self.line(col, "Статус", pretty(obj, "status"), "shield",
+            col.addWidget(label(tr("Состояние учётной записи"), 15, WHITE, 600))
+            self.line(col, tr("Статус"), pretty(obj, "status"), "shield",
                       GREEN if obj["enabled"] and not obj["locked"] else RED)
             if kind == "user":
-                self.line(col, "Смена пароля при входе", "Да" if obj["must"] else "Нет", "key")
-                self.line(col, "Бессрочный пароль", "Да" if obj["never"] else "Нет", "lock")
-                self.line(col, "Срок учётной записи", obj["expires"] or "Не задан", "clock")
+                self.line(col, tr("Смена пароля при входе"), tr("Да") if obj["must"] else tr("Нет"), "key")
+                self.line(col, tr("Бессрочный пароль"), tr("Да") if obj["never"] else tr("Нет"), "lock")
+                self.line(col, tr("Срок учётной записи"), obj["expires"] or tr("Не задан"), "clock")
             col.addWidget(self.tool("disable" if obj["enabled"] else "enable"))
         if obj["readonly"] and kind in KINDS:
-            note = label("Системный объект или текущая учётная запись. Изменение свойств ограничено.", 12, MUTED)
+            note = label(tr("Системный объект или текущая учётная запись. Изменение свойств ограничено."), 12, MUTED)
             note.setWordWrap(True)
             col.addWidget(note)
         col.addStretch()
 
     def settings(self, obj):
-        _, col = self.tab_page("Параметры")
+        _, col = self.tab_page(tr("Параметры"))
         self.line(col, "UPN", obj["upn"], "user")
-        self.line(col, "Последний вход", pretty(obj, "login"), "clock")
+        self.line(col, tr("Последний вход"), pretty(obj, "login"), "clock")
         for op in ("edit", "password", "unlock", "rename", "move"):
             col.addWidget(self.tool(op))
         col.addStretch()
 
     def computer_info(self, obj):
-        _, col = self.tab_page("Политики")
-        note = label("Привязки к домену и вышестоящим OU. Применение зависит от наследования и фильтрации.", 13, MUTED)
+        _, col = self.tab_page(tr("Политики"))
+        note = label(tr("Привязки к домену и вышестоящим OU. Применение зависит от наследования и фильтрации."), 13, MUTED)
         note.setWordWrap(True)
         col.addWidget(note)
         parent = self.by_dn.get(obj["parent"].casefold())
@@ -737,9 +738,9 @@ class DirectoryPage(QWidget):
                 break
             parent = self.by_dn.get(parent["parent"].casefold())
         col.addStretch()
-        _, col = self.tab_page("События")
-        col.addWidget(label("Даты из каталога", 15, WHITE, 600))
-        for key, title in (("created", "Создан"), ("changed", "Изменён"), ("login", "Последний вход")):
+        _, col = self.tab_page(tr("События"))
+        col.addWidget(label(tr("Даты из каталога"), 15, WHITE, 600))
+        for key, title in (("created", tr("Создан")), ("changed", tr("Изменён")), ("login", tr("Последний вход"))):
             self.line(col, title, pretty(obj, key), "clock")
         col.addStretch()
 
@@ -758,15 +759,15 @@ class DirectoryPage(QWidget):
             primary_rows = [o for o in self.items.values() if o["kind"] in ("user", "computer")
                             and o["primary"] == rid and o["sid"].rpartition("-")[0] == parent_sid]
             if primary_rows:
-                self.line(col, "По основной группе", str(len(primary_rows)), "users")
+                self.line(col, tr("По основной группе"), str(len(primary_rows)), "users")
                 rows = rows + [dict(o, primary_only=True) for o in primary_rows if o not in rows]
         if key == "groups" and obj["primary"] and obj["sid"]:
             sid = obj["sid"].rsplit("-", 1)[0] + "-" + obj["primary"]
             primary = next((o for o in self.items.values() if o["sid"] == sid), None)
             if primary:
-                self.line(col, "Основная группа", primary["name"], "users")
+                self.line(col, tr("Основная группа"), primary["name"], "users")
         elif key == "delegates":
-            note = label("Право сброса паролей пользователей в дочерних объектах OU. Показаны явные назначения этого типа.", 13, MUTED)
+            note = label(tr("Право сброса паролей пользователей в дочерних объектах OU. Показаны явные назначения этого типа."), 13, MUTED)
             note.setWordWrap(True)
             col.addWidget(note)
         col.addWidget(label(f"{title}  ·  {len(rows)}", 14, WHITE, 600))
@@ -775,14 +776,14 @@ class DirectoryPage(QWidget):
         for o in sorted(rows, key=lambda x:x["name"].casefold()):
             entry = QListWidgetItem(QIcon(pix(ICONS[o["kind"]], 16, RED)), o["name"])
             if o.get("primary_only"):
-                entry.setText(o["name"] + " · основная группа")
+                entry.setText(o["name"] + tr(" · основная группа"))
             entry.setToolTip(o["dn"])
             entry.setData(Qt.UserRole, o)
             listing.addItem(entry)
         col.addWidget(listing, 1)
         controls, bar = box(False, 8)
-        add = button(" Назначить" if key == "delegates" else " Добавить", "tool", "add")
-        remove = button(" Отозвать" if key == "delegates" else " Убрать", "tool", "delete", RED)
+        add = button(tr(" Назначить") if key == "delegates" else tr(" Добавить"), "tool", "add")
+        remove = button(tr(" Отозвать") if key == "delegates" else tr(" Убрать"), "tool", "delete", RED)
         remove.setEnabled(False)
         editable = not obj["readonly"] or key in ("members","nested","groups")
         add.setEnabled(editable)
@@ -800,7 +801,7 @@ class DirectoryPage(QWidget):
         existing = {o.get("id") for o in rows} | {obj["id"]}
         choices = [o for o in self.items.values() if o["kind"] in kinds and o["id"] not in existing
                    and not (key == "delegates" and o["kind"] == "group" and not o["security"])]
-        picker = Picker(self, "Выбор объекта", choices, "Далее")
+        picker = Picker(self, tr("Выбор объекта"), choices, tr("Далее"))
         if picker.exec():
             self.relate(key, obj, picker.picked, True)
         picker.deleteLater()
@@ -809,13 +810,13 @@ class DirectoryPage(QWidget):
         if key == "groups":
             obj, related = related, obj
         op, message = {
-            "delegates": (("delegate", "Разрешить сброс паролей пользователей во вложенных объектах OU"),
-                          ("revoke", "Отозвать делегирование сброса паролей")),
-            "links": (("link", "Привязать политику к OU с наивысшим порядком приоритета"),
-                      ("unlink", "Удалить связь с политикой")),
-        }.get(key, (("add_member", "Добавить участника в группу"),
-                    ("remove_member", "Исключить участника из группы")))[0 if adding else 1]
-        if ask(self, message, obj["dn"] + "\n\n" + related["dn"], "Подтвердить", True):
+            "delegates": (("delegate", tr("Разрешить сброс паролей пользователей во вложенных объектах OU")),
+                          ("revoke", tr("Отозвать делегирование сброса паролей"))),
+            "links": (("link", tr("Привязать политику к OU с наивысшим порядком приоритета")),
+                      ("unlink", tr("Удалить связь с политикой"))),
+        }.get(key, (("add_member", tr("Добавить участника в группу")),
+                    ("remove_member", tr("Исключить участника из группы"))))[0 if adding else 1]
+        if ask(self, message, obj["dn"] + "\n\n" + related["dn"], tr("Подтвердить"), True):
             self.write(obj, op, {"target": related["id"]}, self.selection["id"])
 
     def act(self, op):
@@ -842,26 +843,26 @@ class DirectoryPage(QWidget):
         elif op == "move":
             choices = [self.items[k] for k, path in containers.items() if path != obj["parent"]
                        and k != obj["id"] and not path.casefold().endswith("," + obj["dn"].casefold())]
-            form = Picker(self, "Переместить в…", choices, "Переместить", obj["dn"])
+            form = Picker(self, tr("Переместить в…"), choices, tr("Переместить"), obj["dn"])
         elif op in ("password", "rename"):
             title = ACTIONS[op][0]
             form = Form(self, title, title, True)
             form.note(obj["dn"])
             if kind == "computer":
-                form.note("Операция может нарушить доверие машины к домену. Потребуется повторное присоединение. Имя в ОС автоматически не изменяется.", RED)
+                form.note(tr("Операция может нарушить доверие машины к домену. Потребуется повторное присоединение. Имя в ОС автоматически не изменяется."), RED)
             if op == "password":
                 form.passwords()
                 if kind == "user" and not obj["never"]:
-                    form.flag("must", "Сменить пароль при следующем входе", True)
+                    form.flag("must", tr("Сменить пароль при следующем входе"), True)
             else:
-                form.field("name", "Новое имя", obj["name"])
+                form.field("name", tr("Новое имя"), obj["name"])
                 if kind == "user":
-                    form.note("Изменятся CN, логин и UPN учётной записи.")
+                    form.note(tr("Изменятся CN, логин и UPN учётной записи."))
         else:
             title = ACTIONS[op][0]
             text = obj["dn"]
             if op == "delete":
-                text += "\n\nБудет удалён один объект из домена. Отменить удаление в SADM нельзя."
+                text += tr("\n\nБудет удалён один объект из домена. Отменить удаление в SADM нельзя.")
             if not ask(self, title + " · " + obj["name"], text, title, op in ("delete","disable","unprotect")):
                 return
             return self.write(obj, op, {})
@@ -870,14 +871,14 @@ class DirectoryPage(QWidget):
             if op == "edit":
                 values = {k:v for k,v in values.items() if v != obj.get(k) and not (v is None and not obj.get(k))}
             if op == "edit" and not values:
-                self.info("Свойства не изменились.")
+                self.info(tr("Свойства не изменились."))
             else:
                 self.write(obj, op, values)
         form.deleteLater()
 
     def write(self, obj, op, values, focus=None):
-        if current["extra_confirm"] and not ask(self,"Подтверждение",
-                "Применить изменения в каталоге домена " + self.realm + "?", "Применить", True):
+        if current["extra_confirm"] and not ask(self,tr("Подтверждение"),
+                tr("Применить изменения в каталоге домена ") + self.realm + "?", tr("Применить"), True):
             return
         path = "directory/" + (self.kind if op == "create" else obj["kind"])
         verb = "POST"
@@ -894,13 +895,13 @@ class DirectoryPage(QWidget):
                     values["action"] = op
         self.loading = True
         self.split.setEnabled(False)
-        self.info("Сохранение изменений…")
+        self.info(tr("Сохранение изменений…"))
 
         def done(reply):
             self.loading = False
             self.split.setEnabled(True)
             if isinstance(reply, ClientError):
-                self.info(str(reply) + "  ·  Обновите список перед повтором.", RED)
+                self.info(str(reply) + tr("  ·  Обновите список перед повтором."), RED)
                 return
             self.recorded.emit(op)
             if op in ("create", "rename"):
@@ -911,6 +912,6 @@ class DirectoryPage(QWidget):
                 self.filters.blockSignals(True)
                 self.filters.setCurrentIndex(0)
                 self.filters.blockSignals(False)
-            self.refresh(focus or reply.get("id"), "Изменения сохранены в Samba AD.")
+            self.refresh(focus or reply.get("id"), tr("Изменения сохранены в Samba AD."))
 
         self.request.emit(verb, path, values, done)

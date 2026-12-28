@@ -1,4 +1,5 @@
 """Settings workspace; client preferences are separate from privileged server changes."""
+from .i18n import tr, catalog
 from copy import deepcopy
 from datetime import datetime
 import json
@@ -20,9 +21,10 @@ from .forms import ask
 from .infra_actions import save
 from .admin_actions import WEEK
 from .settings_operations import Operations
+from .destinations import DestinationEditor
 
-SECTIONS = [("gear","Общие"), ("link","Подключение"), ("bell","Уведомления"),
-            ("db","Резервное копирование"), ("pulse","Диагностика"), ("tune","Интерфейс")]
+SECTIONS = catalog([("gear","Общие"), ("link","Подключение"), ("bell","Уведомления"),
+            ("db","Резервное копирование"), ("pulse","Диагностика"), ("tune","Интерфейс")])
 theme.PATHS["link"] = "M10 15l4-6m-5 1-3 1a5 5 0 0 0 5 10l4-4M15 14l3-1a5 5 0 0 0-5-10L9 7"
 
 
@@ -192,7 +194,7 @@ def buttons(col):
     return row
 
 
-class SettingsPage(QWidget, Operations):
+class SettingsPage(QWidget, Operations, DestinationEditor):
     applied = Signal()
     change_server = Signal(str,str)
     verify = Signal(str,str,object)
@@ -240,8 +242,8 @@ class SettingsPage(QWidget, Operations):
         self.notice = label("",13,MUTED)
         self.notice.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         row.addWidget(self.notice,1)
-        self.cancel = action(row,"Отменить",self.cancel_changes,"back")
-        self.save_btn = action(row,"Сохранить настройки",self.commit,"save",True)
+        self.cancel = action(row,tr("Отменить"),self.cancel_changes,"back")
+        self.save_btn = action(row,tr("Сохранить настройки"),self.commit,"save",True)
         base.addWidget(foot)
         self.tabs.currentChanged.connect(self.activate)
         self.monitor.feedback.connect(self.feedback)
@@ -257,7 +259,7 @@ class SettingsPage(QWidget, Operations):
 
     def activate(self, index):
         self.stack.setCurrentIndex(index)
-        self.message("Изменения не сохранены" if self.draft != current else "")
+        self.message(tr("Изменения не сохранены") if self.draft != current else "")
         self.state()
         self.refresh_icons()
         if self.isVisible():
@@ -273,6 +275,7 @@ class SettingsPage(QWidget, Operations):
             self.results()
 
     def refresh_icons(self):
+        self.restored_icons()
         for i,(name,_) in enumerate(SECTIONS):
             self.tabs.setTabIcon(i,QIcon(pix(name,17,"#ffffff" if self.tabs.currentIndex()==i else WHITE)))
 
@@ -305,7 +308,7 @@ class SettingsPage(QWidget, Operations):
             options = OPTIONS.get(key,{i:WEEK[i] for i in range(7)})
             for k in options:
                 caption = options[k] if isinstance(options,dict) else str(k)+suffix
-                control.addItem(caption,k)
+                control.addItem(tr(caption),k)
             control.setMaximumWidth(205)
             control.currentIndexChanged.connect(lambda _:self.edit(key,control.currentData(),control))
         elif key in BOUNDS:
@@ -369,7 +372,7 @@ class SettingsPage(QWidget, Operations):
         self.loading = False
         if key in ("theme","accent","scale","density"):
             self.preview()
-        self.message("Изменения не сохранены" if self.draft != current else "")
+        self.message(tr("Изменения не сохранены") if self.draft != current else "")
         self.state()
 
     def preview(self):
@@ -382,59 +385,59 @@ class SettingsPage(QWidget, Operations):
     def cancel_changes(self):
         self.load(current)
         self.preview()
-        self.message("Изменения отменены")
+        self.message(tr("Изменения отменены"))
 
     def commit(self):
         try:
             self.store.save_settings(self.draft)
         except (ValueError,TypeError):
-            return self.message("Проверьте cron и выберите хотя бы одну проверку диагностики.", RED)
+            return self.message(tr("Проверьте cron и выберите хотя бы одну проверку диагностики."), RED)
         except sqlite3.Error:
-            return self.message("Не удалось сохранить параметры в SQLite.",RED)
+            return self.message(tr("Не удалось сохранить параметры в SQLite."),RED)
         current.update(deepcopy(self.draft))
         self.preview()
         self.monitor.apply()
         self.applied.emit()
         self.state()
-        self.message("Настройки клиента сохранены",GREEN)
+        self.message(tr("Настройки клиента сохранены"),GREEN)
 
     def reset_defaults(self):
-        if ask(self,"Сброс настроек","Заменить параметры клиента значениями по умолчанию? "
-               "Настройки сервера и история сохранятся. Для применения нажмите «Сохранить».","Сбросить"):
+        if ask(self,tr("Сброс настроек"),tr("Заменить параметры клиента значениями по умолчанию? "
+               "Настройки сервера и история сохранятся. Для применения нажмите «Сохранить»."),tr("Сбросить")):
             self.load(DEFAULTS)
             self.preview()
-            self.message("Загружены стандартные параметры. Сохраните изменения.")
+            self.message(tr("Загружены стандартные параметры. Сохраните изменения."))
 
     def import_options(self):
-        name,_ = QFileDialog.getOpenFileName(self,"Импорт настроек","","JSON (*.json)")
+        name,_ = QFileDialog.getOpenFileName(self,tr("Импорт настроек"),"","JSON (*.json)")
         if not name:
             return
         try:
             with Path(name).open("rb") as source:
                 profile = read_profile(source.read(65537))
         except (ValueError,OSError,RecursionError):
-            return self.message("Недопустимый профиль SADM или ошибка чтения",RED)
+            return self.message(tr("Недопустимый профиль SADM или ошибка чтения"),RED)
         self.load(profile)
         self.preview()
-        self.message("Профиль загружен для предпросмотра. Проверьте и сохраните.")
+        self.message(tr("Профиль загружен для предпросмотра. Проверьте и сохраните."))
 
     def export_options(self):
         try:
             payload = json.loads(export_profile(self.draft))
         except ValueError:
-            return self.message("Проверьте настройки диагностики.", RED)
+            return self.message(tr("Проверьте настройки диагностики."), RED)
         save(self,"sadm-settings.json",payload)
 
     def quick(self,grid):
-        col,_ = self.card(grid,"Быстрые действия","bolt")
+        col,_ = self.card(grid,tr("Быстрые действия"),"bolt")
         row = buttons(col)
-        for text, symbol, slot in (("Сохранить","save",self.commit),("Сбросить","sync",self.reset_defaults),
-                                   ("Импорт","import",self.import_options),("Экспорт","export",self.export_options)):
+        for text, symbol, slot in ((tr("Сохранить"),"save",self.commit),(tr("Сбросить"),"sync",self.reset_defaults),
+                                   (tr("Импорт"),"import",self.import_options),(tr("Экспорт"),"export",self.export_options)):
             w = action(row,text,slot,symbol,symbol=="save")
             w.setMinimumHeight(51)
             w.setMaximumHeight(84)
             w.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Expanding)
-        self.note(col,"Только настройки клиента. Параметры службы копирования применяются отдельно.")
+        self.note(col,tr("Только настройки клиента. Параметры службы копирования применяются отдельно."))
 
     def note(self,col,text):
         w = label(text,12,MUTED)
@@ -452,79 +455,79 @@ class SettingsPage(QWidget, Operations):
             line(col,name,text,"info")
 
     def general(self,grid):
-        col,_ = self.card(grid,"Общие настройки","gear")
-        self.details(col,[("Язык интерфейса","Русский")])
-        self.option(col,"zone","Часовой пояс","globe")
-        self.option(col,"date","Формат даты","clock")
-        self.option(col,"clock","Формат времени","clock"," ч")
-        self.option(col,"updates","Проверять обновления при входе через GitHub","sync")
-        self.option(col,"extra_confirm","Дополнительно подтверждать изменения в AD","shield")
-        col,head = self.card(grid,"Подключение к домену","domain")
-        action(head,"Изменить",lambda:self.tabs.setCurrentIndex(1),"edit")
-        self.details(col,[("Контроллер",self.dash.dc),("Домен",self.dash.realm),
-                          ("Учётная запись",self.user()),("Подключение","HTTPS · SASL/Kerberos")])
+        col,_ = self.card(grid,tr("Общие настройки"),"gear")
+        self.option(col,"language",tr("Язык интерфейса"),"globe")
+        self.option(col,"zone",tr("Часовой пояс"),"globe")
+        self.option(col,"date",tr("Формат даты"),"clock")
+        self.option(col,"clock",tr("Формат времени"),"clock",tr(" ч"))
+        self.option(col,"updates",tr("Проверять обновления при входе через GitHub"),"sync")
+        self.option(col,"extra_confirm",tr("Дополнительно подтверждать изменения в AD"),"shield")
+        col,head = self.card(grid,tr("Подключение к домену"),"domain")
+        action(head,tr("Изменить"),lambda:self.tabs.setCurrentIndex(1),"edit")
+        self.details(col,[(tr("Контроллер"),self.dash.dc),(tr("Домен"),self.dash.realm),
+                          (tr("Учётная запись"),self.user()),(tr("Подключение"),"HTTPS · SASL/Kerberos")])
         row = buttons(col)
-        action(row,"Проверить сеанс",self.check_session,"check")
-        action(row,"Проверить обновления",self.monitor.check_update,"sync")
-        col,_ = self.card(grid,"Параметры управления доменом","tune")
-        self.option(col,"timeout","Таймаут операций","clock"," с")
-        self.option(col,"workers","Параллельных фоновых задач","pulse")
-        self.option(col,"page_size","Записей на странице","file")
-        self.option(col,"cache","Кэшировать списки в памяти на 30 секунд","db")
-        self.option(col,"auto_refresh","Обновлять данные автоматически","sync")
-        self.option(col,"refresh_interval","Интервал обновления","clock"," с")
-        col,_ = self.card(grid,"Безопасность и журнал","shield")
-        self.option(col,"log","Вести локальную историю операций","file")
-        self.option(col,"lock_idle","Завершать сеанс через 10 минут бездействия","lock")
-        self.details(col,[("Проверка TLS","Обязательна"),("Вход в домен","Kerberos"),("Телеметрия","Не отправляется")])
-        self.note(col,"Запросы к домену выполняются последовательно. Число фоновых задач ограничивает проверки серверов и отправку уведомлений.")
+        action(row,tr("Проверить сеанс"),self.check_session,"check")
+        action(row,tr("Проверить обновления"),self.monitor.check_update,"sync")
+        col,_ = self.card(grid,tr("Параметры управления доменом"),"tune")
+        self.option(col,"timeout",tr("Таймаут операций"),"clock",tr(" с"))
+        self.option(col,"workers",tr("Параллельных фоновых задач"),"pulse")
+        self.option(col,"page_size",tr("Записей на странице"),"file")
+        self.option(col,"cache",tr("Кэшировать списки в памяти на 30 секунд"),"db")
+        self.option(col,"auto_refresh",tr("Обновлять данные автоматически"),"sync")
+        self.option(col,"refresh_interval",tr("Интервал обновления"),"clock",tr(" с"))
+        col,_ = self.card(grid,tr("Безопасность и журнал"),"shield")
+        self.option(col,"log",tr("Вести локальную историю операций"),"file")
+        self.option(col,"lock_idle",tr("Завершать сеанс через 10 минут бездействия"),"lock")
+        self.details(col,[(tr("Проверка TLS"),tr("Обязательна")),(tr("Вход в домен"),"Kerberos"),(tr("Телеметрия"),tr("Не отправляется"))])
+        self.note(col,tr("Запросы к домену выполняются последовательно. Число фоновых задач ограничивает проверки серверов и отправку уведомлений."))
         self.quick(grid)
 
     def user(self):
         return self.dash.identity["netbios"] + "\\" + self.dash.identity["username"]
 
     def connection(self,grid):
-        col,head = self.card(grid,"Параметры подключения","domain")
-        action(head,"Найти DC",self.load_hosts,"search")
+        col,head = self.card(grid,tr("Параметры подключения"),"domain")
+        action(head,tr("Найти DC"),self.load_hosts,"search")
         self.address = QLineEdit(self.store.preferences()[0] or self.dash.dc)
         self.address.setObjectName("option")
         self.address.setMaxLength(255)
-        line(col,"Контроллер",self.address,"server")
-        self.details(col,[("Домен",self.dash.realm),("Текущая учётная запись", self.user())])
-        self.pick = button("Сертификат","tool","lock")
+        line(col,tr("Контроллер"),self.address,"server")
+        self.details(col,[(tr("Домен"),self.dash.realm),(tr("Текущая учётная запись"), self.user())])
+        self.pick = button(tr("Сертификат"),"tool","lock")
         self.pick.clicked.connect(self.certificate)
         self.ca_title()
-        line(col,"Сертификат или CA",self.pick,"shield")
-        self.note(col,"Смена контроллера или пользователя завершит текущий сеанс. Пароль вводится на экране входа.")
+        line(col,tr("Сертификат или CA"),self.pick,"shield")
+        self.note(col,tr("Смена контроллера или пользователя завершит текущий сеанс. Пароль вводится на экране входа."))
         row = buttons(col)
-        action(row,"Подключиться",self.reconnect,"link",True)
-        action(row,"Проверить",self.probe,"check")
-        action(row,"Отключиться",self.dash.signout.emit,"exit")
-        col,head = self.card(grid,"Состояние сеанса","pulse")
-        action(head,"Проверить",self.check_session,"sync")
-        self.check_label = label("Вход подтверждён сервером",13,GREEN,600)
+        action(row,tr("Подключиться"),self.reconnect,"link",True)
+        action(row,tr("Проверить"),self.probe,"check")
+        action(row,tr("Отключиться"),self.dash.signout.emit,"exit")
+        col,head = self.card(grid,tr("Состояние сеанса"),"pulse")
+        action(head,tr("Проверить"),self.check_session,"sync")
+        self.check_label = label(tr("Вход подтверждён сервером"),13,GREEN,600)
         col.addWidget(self.check_label)
-        self.details(col,[("Контроллер",self.dash.dc),("Права","Domain Admins"),
-                          ("Транспорт","HTTPS · TCP 8443"),("Каталог","LDAP · SASL / Kerberos")])
+        self.details(col,[(tr("Контроллер"),self.dash.dc),(tr("Права"),"Domain Admins"),
+                          (tr("Транспорт"),"HTTPS · TCP 8443"),(tr("Каталог"),"LDAP · SASL / Kerberos")])
         self.since = label("",13)
         col.addWidget(self.since)
         self.connection_timer = QTimer(self)
         self.connection_timer.timeout.connect(self.session_time)
         self.connection_timer.start(1000)
         self.session_time()
-        col,_ = self.card(grid,"Дополнительные параметры","tune")
-        self.option(col,"connect_timeout","Таймаут подключения","clock"," с")
-        self.option(col,"retry","Повторять проверку сеанса при обрыве связи","sync")
-        self.option(col,"nearest","Предлагать DC с минимальной задержкой","server")
-        self.note(col,"Задержка измеряется до службы SADM с этой рабочей станции. Автоматическая отправка пароля на другой сервер исключена.")
-        col,head = self.card(grid,"Доступные контроллеры","server")
-        action(head,"Обновить",self.load_hosts,"sync")
-        self.hosts = table(col,["Контроллер","IP-адрес","Сайт","FSMO","LDAP"],142)
+        col,_ = self.card(grid,tr("Дополнительные параметры"),"tune")
+        self.option(col,"connect_timeout",tr("Таймаут подключения"),"clock",tr(" с"))
+        self.option(col,"retry",tr("Повторять проверку сеанса при обрыве связи"),"sync")
+        self.option(col,"nearest",tr("Предлагать DC с минимальной задержкой"),"server")
+        self.note(col,tr("Задержка измеряется до службы SADM с этой рабочей станции. Автоматическая отправка пароля на другой сервер исключена."))
+        col,head = self.card(grid,tr("Доступные контроллеры"),"server")
+        action(head,tr("Обновить"),self.load_hosts,"sync")
+        self.hosts = table(col,[tr("Контроллер"),tr("IP-адрес"),tr("Сайт"),"FSMO","LDAP"],142)
         self.hosts.cellClicked.connect(self.pick_host)
-        self.note(col,"Выберите строку, чтобы подставить адрес. Для подключения на DC нужна служба SADM.")
+        self.note(col,tr("Выберите строку, чтобы подставить адрес. Для подключения на DC нужна служба SADM."))
 
     def interface(self,grid):
-        col,_ = self.card(grid,"Внешний вид","pc")
+        col,_ = self.card(grid,tr("Внешний вид"),"pc")
         group, row = box(False,6)
         self.previews = {}
         for mode in THEMES:
@@ -533,129 +536,125 @@ class SettingsPage(QWidget, Operations):
             w.clicked.connect(lambda checked=False,k=mode:self.edit("theme",k))
             row.addWidget(w)
             self.previews[mode] = w
-        line(col,"Тема",group,"pc")
-        colors = self.option(col,"accent","Акцентный цвет","edit")
+        line(col,tr("Тема"),group,"pc")
+        colors = self.option(col,"accent",tr("Акцентный цвет"),"edit")
         for i,key in enumerate(theme.HUES):
             from PySide6.QtGui import QPixmap
             pic = QPixmap(16,16)
             pic.fill(QColor.fromHsv(theme.HUES[key],215,230))
             colors.setItemIcon(i,QIcon(pic))
-        self.option(col,"density","Плотность интерфейса","tune")
-        self.option(col,"scale","Размер шрифта","tag"," %")
-        self.option(col,"effects","Анимация переключателей","pulse")
-        col,_ = self.card(grid,"Компоновка и отображение","domain")
-        for k,title in (("hints","Показывать подсказки разделов"),("remember","Запоминать последний раздел"),
-                        ("restore_tabs","Восстанавливать подвкладки"),("panels","Показывать панель свойств в каталоге"),
-                        ("recent","Показывать недавние разделы в меню «Вид»")):
+        self.option(col,"density",tr("Плотность интерфейса"),"tune")
+        self.option(col,"scale",tr("Размер шрифта"),"tag"," %")
+        self.option(col,"effects",tr("Анимация переключателей"),"pulse")
+        col,_ = self.card(grid,tr("Компоновка и отображение"),"domain")
+        for k,title in (("hints",tr("Показывать подсказки разделов")),("remember",tr("Запоминать последний раздел")),
+                        ("restore_tabs",tr("Восстанавливать подвкладки")),("panels",tr("Показывать панель свойств в каталоге")),
+                        ("recent",tr("Показывать недавние разделы в меню «Вид»"))):
             self.option(col,k,title,{"hints":"info","remember":"clock","restore_tabs":"file","panels":"pc","recent":"star"}[k])
-        col,_ = self.card(grid,"Таблицы и списки","file")
-        self.option(col,"page_size","Количество записей на странице","file")
-        self.option(col,"extended","Дополнительные столбцы каталога","info")
-        self.option(col,"filters","Запоминать сортировку и фильтр типа","filter")
-        self.option(col,"columns","Запоминать порядок столбцов каталога","tune")
-        col,_ = self.card(grid,"Навигация","folder")
-        self.option(col,"expand","Разворачивать дерево OU при переходе","folder")
-        self.option(col,"counts","Показывать количество объектов в узлах","db")
-        fav = button("Настроить…","tool","star")
+        col,_ = self.card(grid,tr("Таблицы и списки"),"file")
+        self.option(col,"page_size",tr("Количество записей на странице"),"file")
+        self.option(col,"extended",tr("Дополнительные столбцы каталога"),"info")
+        self.option(col,"filters",tr("Запоминать сортировку и фильтр типа"),"filter")
+        self.option(col,"columns",tr("Запоминать порядок столбцов каталога"),"tune")
+        col,_ = self.card(grid,tr("Навигация"),"folder")
+        self.option(col,"expand",tr("Разворачивать дерево OU при переходе"),"folder")
+        self.option(col,"counts",tr("Показывать количество объектов в узлах"),"db")
+        fav = button(tr("Настроить…"),"tool","star")
         fav.clicked.connect(self.favorites)
-        line(col,"Избранные разделы в меню «Вид»",fav,"star")
-        self.note(col,"Объекты каталога и поисковые запросы не сохраняются на диске.")
-        col,_ = self.card(grid,"Локализация","globe")
-        self.option(col,"date","Формат даты","clock")
-        self.option(col,"clock","Формат времени","clock"," ч")
-        self.option(col,"numbers","Формат чисел","chart")
+        line(col,tr("Избранные разделы в меню «Вид»"),fav,"star")
+        self.note(col,tr("Объекты каталога и поисковые запросы не сохраняются на диске."))
+        col,_ = self.card(grid,tr("Локализация"),"globe")
+        self.option(col,"date",tr("Формат даты"),"clock")
+        self.option(col,"clock",tr("Формат времени"),"clock",tr(" ч"))
+        self.option(col,"numbers",tr("Формат чисел"),"chart")
         self.quick(grid)
 
 
     def notifications(self, grid):
-        col,_ = self.card(grid,"Общие параметры уведомлений","bell")
-        self.option(col,"notifications","Включить уведомления","bell")
-        self.option(col,"repeat","Интервал между повторами","clock"," мин")
-        self.option(col,"history_days","Хранить историю","file"," дн.")
-        self.option(col,"summary","Ежедневная сводка в активном сеансе","mail")
-        self.option(col,"summary_hour","Час сводки","clock",":00")
-        col,_ = self.card(grid,"Каналы уведомлений","mail")
+        col,_ = self.card(grid,tr("Общие параметры уведомлений"),"bell")
+        self.option(col,"notifications",tr("Включить уведомления"),"bell")
+        self.option(col,"repeat",tr("Интервал между повторами"),"clock",tr(" мин"))
+        self.option(col,"history_days",tr("Хранить историю"),"file",tr(" дн."))
+        self.option(col,"summary",tr("Ежедневная сводка в активном сеансе"),"mail")
+        self.option(col,"summary_hour",tr("Час сводки"),"clock",":00")
+        col,_ = self.card(grid,tr("Каналы уведомлений"),"mail")
         self.channel_text = {}
         for key in ("mail","telegram","teams","hook"):
             row = buttons(col)
             row.addWidget(icon("mail" if key=="mail" else "link",16))
             row.addWidget(label(CHANNELS[key],13),1)
-            self.channel_text[key] = label("Не настроено",12,MUTED)
+            active = key in self.monitor.channels
+            self.channel_text[key] = label(tr("Настроено") if active else tr("Не настроено"),12,GREEN if active else MUTED)
             row.addWidget(self.channel_text[key])
-            action(row,"Настроить",lambda k=key:self.configure(k),"edit")
-        self.note(col,"Адреса и ключи каналов доступны только до выхода. Уведомления не содержат имён объектов и учётных записей.")
-        col,_ = self.card(grid,"Правила уведомлений","bell")
+            action(row,tr("Настроить"),lambda k=key:self.configure(k),"edit")
+        self.note(col,tr("Адреса и ключи каналов доступны только до выхода. Уведомления не содержат имён объектов и учётных записей."))
+        col,_ = self.card(grid,tr("Правила уведомлений"),"bell")
         row = buttons(col)
-        action(row,"Создать",lambda:self.edit_rule(True),"add",True)
-        action(row,"Изменить",lambda:self.edit_rule(False),"edit")
-        action(row,"Удалить",self.remove_rule,"delete")
+        action(row,tr("Создать"),lambda:self.edit_rule(True),"add",True)
+        action(row,tr("Изменить"),lambda:self.edit_rule(False),"edit")
+        action(row,tr("Удалить"),self.remove_rule,"delete")
         row.addStretch()
-        self.rules = table(col,["Событие","Уровень","Каналы","Статус"],185)
+        self.rules = table(col,[tr("Событие"),tr("Уровень"),tr("Каналы"),tr("Статус")],185)
         self.rules.horizontalHeader().setStretchLastSection(False)
         self.rules.cellDoubleClicked.connect(lambda *_:self.edit_rule(False))
-        col,_ = self.card(grid,"Условия и пороги","tune")
-        self.option(col,"storage","Заполнение хранилища","db"," %")
-        self.option(col,"delay","Задержка репликации","sync"," мин")
-        self.option(col,"errors","Ошибок операций за час","pulse")
-        self.option(col,"failures","Неудачных копирований подряд","db")
-        self.note(col,"Правила обрабатывают действия клиента и результаты запросов в активном сеансе. Для фоновых проверок включите автообновление.")
-        col,_ = self.card(grid,"Тестирование","check")
-        action(col,"Отправить тестовое уведомление",self.test_channels,"bell")
-        action(col,"Просмотреть историю уведомлений",self.alert_history,"file")
+        col,_ = self.card(grid,tr("Условия и пороги"),"tune")
+        self.option(col,"storage",tr("Заполнение хранилища"),"db"," %")
+        self.option(col,"delay",tr("Задержка репликации"),"sync",tr(" мин"))
+        self.option(col,"errors",tr("Ошибок операций за час"),"pulse")
+        self.option(col,"failures",tr("Неудачных копирований подряд"),"db")
+        self.note(col,tr("Правила обрабатывают действия клиента и результаты запросов в активном сеансе. Для фоновых проверок включите автообновление."))
+        col,_ = self.card(grid,tr("Тестирование"),"check")
+        action(col,tr("Отправить тестовое уведомление"),self.test_channels,"bell")
+        action(col,tr("Просмотреть историю уведомлений"),self.alert_history,"file")
 
     def backups(self, grid):
-        col,_ = self.card(grid,"Параметры резервного копирования","gear")
-        self.enabled = line(col,"Плановое копирование на сервере",Switch(),"clock")
-        self.option(col,"manual_type","Тип ручной копии","db")
-        self.keep = line(col,"Хранить плановых копий",QSpinBox(),"file")
+        col,_ = self.card(grid,tr("Параметры резервного копирования"),"gear")
+        self.enabled = line(col,tr("Плановое копирование на сервере"),Switch(),"clock")
+        self.option(col,"manual_type",tr("Тип ручной копии"),"db")
+        self.keep = line(col,tr("Хранить плановых копий"),QSpinBox(),"file")
         self.keep.setRange(1,365)
-        self.details(col,[("Сжатие","Samba · bzip2"),("Контроль целостности","SHA-256 и состав")])
-        self.note(col,"После удачной плановой копии удаляются старые плановые копии сверх лимита. Ручные сохраняются.")
-        col,_ = self.card(grid,"Расписание · время сервера","clock")
-        self.plan = line(col,"Повтор",QComboBox(),"sync")
-        self.plan.addItems(["Ежедневно","Еженедельно","Ежемесячно","По расписанию cron"])
-        self.week = line(col,"День недели",QComboBox(),"clock")
+        self.details(col,[(tr("Сжатие"),"Samba · bzip2"),(tr("Контроль целостности"),tr("SHA-256 и состав"))])
+        self.note(col,tr("После удачной плановой копии удаляются старые плановые копии сверх лимита. Ручные сохраняются."))
+        col,_ = self.card(grid,tr("Расписание · время сервера"),"clock")
+        self.plan = line(col,tr("Повтор"),QComboBox(),"sync")
+        self.plan.addItems([tr("Ежедневно"),tr("Еженедельно"),tr("Ежемесячно"),tr("По расписанию cron")])
+        self.week = line(col,tr("День недели"),QComboBox(),"clock")
         self.week.addItems([WEEK[i] for i in range(7)])
-        self.day = line(col,"Число месяца",QSpinBox(),"clock")
+        self.day = line(col,tr("Число месяца"),QSpinBox(),"clock")
         self.day.setRange(1,31)
         from PySide6.QtWidgets import QTimeEdit
-        self.time = line(col,"Время",QTimeEdit(),"clock")
+        self.time = line(col,tr("Время"),QTimeEdit(),"clock")
         self.time.setDisplayFormat("HH:mm")
-        self.cron = line(col,"Cron · 5 полей",QLineEdit(),"file")
+        self.cron = line(col,tr("Cron · 5 полей"),QLineEdit(),"file")
         self.cron.setMaxLength(96)
         self.cron.setObjectName("option")
         self.cron.setPlaceholderText("0 2 * * *")
         self.plan.currentIndexChanged.connect(self.plan_view)
         self.plan_view(0)
-        self.next_run = self.note(col,"Ожидание параметров сервера")
-        self.apply_schedule = action(col,"Применить расписание и хранение на сервере",self.save_vault,"save",True)
+        self.next_run = self.note(col,tr("Ожидание параметров сервера"))
+        self.apply_schedule = action(col,tr("Применить расписание и хранение на сервере"),self.save_vault,"save",True)
         self.apply_schedule.setEnabled(False)
-        col,_ = self.card(grid,"Состав копии Samba AD","db")
-        self.details(col,[("База домена и встроенный DNS","sam.ldb"),("Конфигурация","smb.conf"),
-                          ("Групповые политики и сценарии","SYSVOL")])
-        self.note(col,"Состав задаёт samba-tool. Внешние каталоги, журналы и внешние зоны BIND не добавляются.")
-        col,head = self.card(grid,"Хранилище резервных копий","folder")
-        action(head,"Проверить",self.load_vault,"sync")
-        self.details(col,[("Каталог контроллера","/var/lib/sadm-backup")])
-        self.disk = label("—",13,GREEN)
-        col.addWidget(self.disk)
-        self.note(col,"Копии остаются на контроллере. Для защиты данных используйте зашифрованный том. Ключи домена не передаются клиенту.")
-        col,_ = self.card(grid,"Последние резервные копии","clock")
-        self.copies = table(col,["Дата","Тип","Размер","Проверка"],115)
-        col,_ = self.card(grid,"Действия","bolt")
-        for title,op,symbol in (("Создать копию сейчас","create","add"),
-                                ("Проверочное восстановление","restore","sync"),("Проверить целостность","verify","shield")):
+        col,_ = self.card(grid,tr("Состав копии Samba AD"),"db")
+        self.details(col,[(tr("База домена и встроенный DNS"),"sam.ldb"),(tr("Конфигурация"),"smb.conf"),
+                          (tr("Групповые политики и сценарии"),"SYSVOL")])
+        self.note(col,tr("Состав задаёт samba-tool. Внешние каталоги, журналы и внешние зоны BIND не добавляются."))
+        self.storage_card(grid)
+        col,_ = self.card(grid,tr("Последние резервные копии"),"clock")
+        self.copies = table(col,[tr("Дата"),tr("Тип"),tr("Размер"),tr("Проверка")],115)
+        col,_ = self.card(grid,tr("Действия"),"bolt")
+        for title,op,symbol in ((tr("Создать копию сейчас"),"create","add"),
+                                (tr("Проверочное восстановление"),"restore","sync"),(tr("Проверить целостность"),"verify","shield")):
             action(col,title,lambda k=op:self.backup_action(k),symbol,op=="create")
-        action(col,"Открыть все копии и историю заданий",lambda:self.dash.select(11),"folder")
+        action(col,tr("Открыть все копии и историю заданий"),lambda:self.dash.select(11),"folder")
 
     def diagnostics(self, grid):
-        col,_ = self.card(grid,"Параметры диагностики","pulse")
-        self.option(col,"diag_start","Автоматическая проверка после входа","play")
-        self.option(col,"diag_extended","Расширенная диагностика","tune")
-        self.option(col,"diag_store","Сохранять сводки проверок","save")
-        self.option(col,"diag_days","Хранить результаты","clock"," дн.")
-        self.option(col,"diag_notify","Уведомлять о проблемах","bell")
-        col,_ = self.card(grid,"Набор проверок","check")
+        col,_ = self.card(grid,tr("Параметры диагностики"),"pulse")
+        self.option(col,"diag_start",tr("Автоматическая проверка после входа"),"play")
+        self.option(col,"diag_extended",tr("Расширенная диагностика"),"tune")
+        self.option(col,"diag_store",tr("Сохранять сводки проверок"),"save")
+        self.option(col,"diag_days",tr("Хранить результаты"),"clock",tr(" дн."))
+        self.option(col,"diag_notify",tr("Уведомлять о проблемах"),"bell")
+        col,_ = self.card(grid,tr("Набор проверок"),"check")
         layout = QGridLayout()
         self.tests = {}
         for i,(key,title) in enumerate(CHECKS.items()):
@@ -664,30 +663,30 @@ class SettingsPage(QWidget, Operations):
             layout.addWidget(w,i//2,i%2)
             w.toggled.connect(lambda _:self.edit("checks",[k for k,w in self.tests.items() if w.isChecked()]))
         col.addLayout(layout)
-        self.note(col,"Базовый отчёт включает службы, DNS, доступ к DC и каталогу. Расширенный добавляет остальные выбранные категории.")
-        col,_ = self.card(grid,"Расписание диагностики","clock")
-        self.option(col,"diag_plan","Повтор","sync")
-        self.option(col,"diag_weekday","День недели","clock")
-        self.option(col,"diag_day","Число месяца","clock")
-        self.option(col,"diag_hour","Часы","clock")
-        self.option(col,"diag_minute","Минуты","clock")
-        self.option(col,"diag_cron","Cron · 5 полей","file")
-        self.note(col,"По часам клиента в активном сеансе. Cron задаётся пятью полями от минуты до дня недели.")
-        col,_ = self.card(grid,"При обнаружении проблем","bell")
-        self.option(col,"diag_log","Записывать подробности в журнал сеанса","file")
-        self.option(col,"diag_retry","Повторить запрос через 10 с при сбое связи","sync")
-        action(col,"Настроить правила и каналы",lambda:self.tabs.setCurrentIndex(2),"bell")
-        self.note(col,"Проверки не вносят изменений в каталог. Для отправки в систему мониторинга выберите вебхук в правиле диагностики.")
-        col,head = self.card(grid,"История диагностик","clock")
-        action(head,"Журнал",self.show_diag_log,"file")
-        self.reports = table(col,["Время","Тип","Проверок","Итог","Секунд"],120)
+        self.note(col,tr("Базовый отчёт включает службы, DNS, доступ к DC и каталогу. Расширенный добавляет остальные выбранные категории."))
+        col,_ = self.card(grid,tr("Расписание диагностики"),"clock")
+        self.option(col,"diag_plan",tr("Повтор"),"sync")
+        self.option(col,"diag_weekday",tr("День недели"),"clock")
+        self.option(col,"diag_day",tr("Число месяца"),"clock")
+        self.option(col,"diag_hour",tr("Часы"),"clock")
+        self.option(col,"diag_minute",tr("Минуты"),"clock")
+        self.option(col,"diag_cron",tr("Cron · 5 полей"),"file")
+        self.note(col,tr("По часам клиента в активном сеансе. Cron задаётся пятью полями от минуты до дня недели."))
+        col,_ = self.card(grid,tr("При обнаружении проблем"),"bell")
+        self.option(col,"diag_log",tr("Записывать подробности в журнал сеанса"),"file")
+        self.option(col,"diag_retry",tr("Повторить запрос через 10 с при сбое связи"),"sync")
+        action(col,tr("Настроить правила и каналы"),lambda:self.tabs.setCurrentIndex(2),"bell")
+        self.note(col,tr("Проверки не вносят изменений в каталог. Для отправки в систему мониторинга выберите вебхук в правиле диагностики."))
+        col,head = self.card(grid,tr("История диагностик"),"clock")
+        action(head,tr("Журнал"),self.show_diag_log,"file")
+        self.reports = table(col,[tr("Время"),tr("Тип"),tr("Проверок"),tr("Итог"),tr("Секунд")],120)
         self.reports.cellDoubleClicked.connect(lambda *_:self.show_report())
-        col,_ = self.card(grid,"Быстрые действия","bolt")
-        action(col,"Запустить диагностику сейчас",self.monitor.run,"play",True)
-        action(col,"Запустить базовую проверку",lambda:self.monitor.run(True),"pulse")
+        col,_ = self.card(grid,tr("Быстрые действия"),"bolt")
+        action(col,tr("Запустить диагностику сейчас"),self.monitor.run,"play",True)
+        action(col,tr("Запустить базовую проверку"),lambda:self.monitor.run(True),"pulse")
         row = buttons(col)
-        action(row,"Отчёт",self.show_report,"file")
-        action(row,"Экспорт",lambda:self.show_report(True),"export")
-        action(row,"Очистить",self.clear_reports,"delete")
-        self.note(col,"Проверки используют сохранённые настройки. В SQLite остаются категории, статусы и длительность без данных каталога.")
+        action(row,tr("Отчёт"),self.show_report,"file")
+        action(row,tr("Экспорт"),lambda:self.show_report(True),"export")
+        action(row,tr("Очистить"),self.clear_reports,"delete")
+        self.note(col,tr("Проверки используют сохранённые настройки. В SQLite остаются категории, статусы и длительность без данных каталога."))
 

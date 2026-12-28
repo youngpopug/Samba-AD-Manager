@@ -1,8 +1,8 @@
 1 ICON "SADM.ico"
 1 24 "launcher.manifest"
 1 VERSIONINFO
-FILEVERSION 0,5,0,0
-PRODUCTVERSION 0,5,0,0
+FILEVERSION 0,5,1,0
+PRODUCTVERSION 0,5,1,0
 FILETYPE 1
 BEGIN
  BLOCK "StringFileInfo"
@@ -10,9 +10,9 @@ BEGIN
   BLOCK "040904b0"
   BEGIN
    VALUE "FileDescription", "Samba AD Manager\0"
-   VALUE "FileVersion", "0.5.0\0"
+   VALUE "FileVersion", "0.5.1\0"
    VALUE "ProductName", "Samba AD Manager\0"
-   VALUE "ProductVersion", "0.5.0\0"
+   VALUE "ProductVersion", "0.5.1\0"
    VALUE "OriginalFilename", "Samba AD Manager.exe\0"
   END
  END

@@ -1,5 +1,5 @@
 Name: samba-ad-manager
-Version: 0.5.0
+Version: 0.5.1
 Release: 1%{?dist}
 Summary: Graphical management console for Samba Active Directory
 License: LicenseRef-Unspecified
@@ -14,6 +14,7 @@ Samba AD Manager server and client.
 %package server
 Summary: Samba AD Manager HTTPS service for a Samba AD DC
 Requires: python3 >= 3.11
+Recommends: python3-paramiko python3-boto3
 Requires: python3-samba python3-samba-dc python3-ldb samba-tools
 %if 0%{?sadm_fedora}
 Requires: samba-dc
@@ -57,6 +58,8 @@ install -m 0644 sadm_client/*.py "$lib/sadm_client/"
 install -m 0644 sadm_client/assets/*.svg "$lib/sadm_client/assets/"
 install -m 0644 packaging/samba-ad-manager.service "$root/usr/lib/systemd/system/samba-ad-manager.service"
 install -m 0644 packaging/samba-ad-manager-backup.service "$root/usr/lib/systemd/system/samba-ad-manager-backup.service"
+install -m 0644 packaging/samba-ad-manager-transfer.socket "$root/usr/lib/systemd/system/samba-ad-manager-transfer.socket"
+install -m 0644 packaging/samba-ad-manager-transfer@.service "$root/usr/lib/systemd/system/samba-ad-manager-transfer@.service"
 install -m 0644 packaging/server.env "$root/etc/samba-ad-manager/server.env"
 install -m 0755 packaging/samba-ad-manager "$root/usr/bin/samba-ad-manager"
 install -m 0644 packaging/samba-ad-manager.desktop "$root/usr/share/applications/samba-ad-manager.desktop"
@@ -86,6 +89,8 @@ fi
 /usr/lib/samba-ad-manager/sadm_server
 /usr/lib/systemd/system/samba-ad-manager.service
 /usr/lib/systemd/system/samba-ad-manager-backup.service
+/usr/lib/systemd/system/samba-ad-manager-transfer.socket
+/usr/lib/systemd/system/samba-ad-manager-transfer@.service
 %dir /etc/samba-ad-manager
 %config(noreplace) /etc/samba-ad-manager/server.env
 
@@ -98,6 +103,8 @@ fi
 /usr/share/icons/hicolor/scalable/apps/samba-ad-manager.svg
 
 %changelog
+* Mon Dec 28 2026 SADM <sadm@localhost> - 0.5.1-1
+- Add backup destinations, write checks and English UI.
 * Sun Dec 27 2026 SADM <sadm@localhost> - 0.5.0-1
 - Add client settings, light theme and calendar schedules.
 * Fri Dec 25 2026 SADM <sadm@localhost> - 0.4.0-1
